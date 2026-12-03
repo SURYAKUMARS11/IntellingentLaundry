@@ -5,11 +5,16 @@ import {
   createExpenseApi,
   updateExpenseApi,
   deleteExpenseApi,
+  fetchShopIncomes,
+  createShopIncomeApi,
+  updateShopIncomeApi,
+  deleteShopIncomeApi,
   fetchSettings,
   fetchStaffApi,
 } from '../services/api';
 import {
   Expense,
+  ShopIncome,
   AccountsSummary,
   AccountsTransaction,
   Setting,
@@ -87,9 +92,34 @@ export const AccountsPage: React.FC = () => {
   const [expTotal, setExpTotal] = useState(0);
   const [expTotalPages, setExpTotalPages] = useState(1);
 
+  // --- Shop Accounts (Manual Income) State ---
+  const [shopIncomes, setShopIncomes] = useState<ShopIncome[]>([]);
+  const [incomeSummary, setIncomeSummary] = useState({
+    totalIncomeAmount: 0,
+    cashIncome: 0,
+    bankIncome: 0,
+  });
+  const [incPage, setIncPage] = useState(1);
+  const [incLimit, setIncLimit] = useState(10);
+  const [incTotal, setIncTotal] = useState(0);
+  const [incTotalPages, setIncTotalPages] = useState(1);
+  const [isSavingIncome, setIsSavingIncome] = useState(false);
+
   // Expense Modal State
   const [showExpModal, setShowExpModal] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+
+  // Income Modal State
+  const [showIncomeModal, setShowIncomeModal] = useState(false);
+  const [editingIncome, setEditingIncome] = useState<ShopIncome | null>(null);
+  const [incomeFormData, setIncomeFormData] = useState({
+    source: '',
+    amount: '',
+    paymentMethod: 'Cash' as 'Cash' | 'Bank / UPI' | 'Card',
+    receivedFrom: '',
+    incomeDate: new Date().toISOString().slice(0, 10),
+    notes: '',
+  });
 
   const [expFormData, setExpFormData] = useState({
     category: '',
@@ -104,7 +134,7 @@ export const AccountsPage: React.FC = () => {
   const loadData = async () => {
     if (!accountsSummary) setIsLoading(true);
     try {
-      const [setRes, accRes, expRes, allExpRes, staffRes] = await Promise.all([
+      const [setRes, accRes, expRes, incRes, allExpRes, staffRes] = await Promise.all([
         fetchSettings(),
         fetchAccountsSummary({
           dateFrom: transDateFrom,
@@ -117,6 +147,12 @@ export const AccountsPage: React.FC = () => {
           search: expSearch,
           page: expPage,
           limit: expLimit,
+        }),
+        fetchShopIncomes({
+          paymentMethod: expPaymentMethodFilter,
+          search: expSearch,
+          page: incPage,
+          limit: incLimit,
         }),
         fetchExpenses({
           limit: 1000,
@@ -140,6 +176,15 @@ export const AccountsPage: React.FC = () => {
         }
       }
 
+      if (incRes && incRes.success) {
+        setShopIncomes(incRes.incomes || []);
+        if (incRes.summary) setIncomeSummary(incRes.summary);
+        if (incRes.pagination) {
+          setIncTotal(incRes.pagination.total);
+          setIncTotalPages(incRes.pagination.pages || Math.ceil(incRes.pagination.total / incLimit) || 1);
+        }
+      }
+
       if (allExpRes && allExpRes.success) {
         setAllExpensesForSalary(allExpRes.expenses || []);
       }
@@ -156,7 +201,7 @@ export const AccountsPage: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, [activeTab, transDateFrom, transDateTo, transPaymentMethod, expCategoryFilter, expPaymentMethodFilter, expSearch, expPage, expLimit]);
+  }, [activeTab, transDateFrom, transDateTo, transPaymentMethod, expCategoryFilter, expPaymentMethodFilter, expSearch, expPage, expLimit, incPage, incLimit]);
 
   const currencySymbol = setting?.currencySymbol || '₹';
 
@@ -243,6 +288,81 @@ export const AccountsPage: React.FC = () => {
   };
 
   const [deleteExpenseId, setDeleteExpenseId] = useState<string | null>(null);
+  const [deleteIncomeId, setDeleteIncomeId] = useState<string | null>(null);
+
+  const handleOpenAddIncome = () => {
+    setEditingIncome(null);
+    setIncomeFormData({
+      source: '',
+      amount: '',
+      paymentMethod: 'Cash',
+      receivedFrom: '',
+      incomeDate: new Date().toISOString().slice(0, 10),
+      notes: '',
+    });
+    setShowIncomeModal(true);
+  };
+
+  const handleOpenEditIncome = (inc: ShopIncome) => {
+    setEditingIncome(inc);
+    setIncomeFormData({
+      source: inc.source || '',
+      amount: String(inc.amount),
+      paymentMethod: inc.paymentMethod,
+      receivedFrom: inc.receivedFrom || '',
+      incomeDate: inc.incomeDate ? new Date(inc.incomeDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
+      notes: inc.notes || '',
+    });
+    setShowIncomeModal(true);
+  };
+
+  const handleSaveIncome = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const sourceName = incomeFormData.source.trim();
+    if (!sourceName) {
+      showToast('Please enter an income title / source', 'error');
+      return;
+    }
+    if (!incomeFormData.amount || Number(incomeFormData.amount) <= 0) {
+      showToast('Please enter a valid income amount', 'error');
+      return;
+    }
+
+    const payload = {
+      ...incomeFormData,
+      source: sourceName,
+    };
+
+    setIsSavingIncome(true);
+    try {
+      if (editingIncome) {
+        await updateShopIncomeApi(editingIncome._id, payload);
+        showToast('✅ Income record updated successfully!', 'success');
+      } else {
+        await createShopIncomeApi(payload);
+        showToast('✅ Income added successfully!', 'success');
+      }
+      setShowIncomeModal(false);
+      loadData();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to save income record', 'error');
+    } finally {
+      setIsSavingIncome(false);
+    }
+  };
+
+  const confirmDeleteIncome = async () => {
+    if (!deleteIncomeId) return;
+    try {
+      await deleteShopIncomeApi(deleteIncomeId);
+      loadData();
+      showToast('✅ Income record deleted successfully!', 'success');
+    } catch (err: any) {
+      showToast('Could not delete income', 'error');
+    } finally {
+      setDeleteIncomeId(null);
+    }
+  };
 
   const confirmDeleteExpense = async () => {
     if (!deleteExpenseId) return;
@@ -271,7 +391,7 @@ export const AccountsPage: React.FC = () => {
             <Wallet className="w-6 h-6 text-brand-600" /> Shop Accounts & Expenses
           </h1>
           <p className="hidden sm:block text-xs text-slate-500">
-            Track order incomes, shop operating expenses (EB, wages, detergent & custom categories) & cash balances
+            Track order accounts, shop expense &amp; manual income sheets, and staff salaries
           </p>
         </div>
 
@@ -285,13 +405,22 @@ export const AccountsPage: React.FC = () => {
           </button>
 
           {activeTab === 'shop' && (
-            <button
-              onClick={handleOpenAddExpense}
-              className="px-4 py-2.5 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-extrabold text-xs shadow-md shadow-brand-600/30 flex items-center justify-center gap-2 active:scale-95 transition-all"
-            >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
-              <span>Add Shop Expense</span>
-            </button>
+            <>
+              <button
+                onClick={handleOpenAddExpense}
+                className="px-4 py-2.5 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-extrabold text-xs shadow-md shadow-brand-600/30 flex items-center justify-center gap-2 active:scale-95 transition-all"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+                <span>Expense</span>
+              </button>
+              <button
+                onClick={handleOpenAddIncome}
+                className="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md shadow-emerald-600/30 flex items-center justify-center gap-2 active:scale-95 transition-all"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+                <span>Add Income</span>
+              </button>
+            </>
           )}
 
           {activeTab === 'salary' && (
@@ -329,7 +458,7 @@ export const AccountsPage: React.FC = () => {
           }`}
         >
           <Building2 className="w-4 h-4" />
-          <span>Shop Expenses (EB, Rent, Solvents)</span>
+          <span>Shop Expense &amp; Income</span>
         </button>
 
         <button
@@ -635,65 +764,72 @@ export const AccountsPage: React.FC = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* SUB-SECTION 2: SHOP ACCOUNTS (EXPENSES) WITH CUSTOM CATEGORIES */}
+      {/* SUB-SECTION 2: SHOP EXPENSE & INCOME (SEPARATE SHEETS) */}
       {/* ========================================================================= */}
       {activeTab === 'shop' && (
         <div className="space-y-6">
-          {/* Shop Expenses Metric Summary */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {/* Expense & Income Metric Summary */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="glass-card p-4 border-l-4 border-l-rose-500 relative overflow-hidden">
-              <span className="text-xs font-bold text-slate-500">Total Shop Expenses</span>
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-500">Total Shop Expense</span>
+                <div className="p-2 rounded-xl bg-rose-100 dark:bg-rose-950 text-rose-600">
+                  <ArrowDownRight className="w-4 h-4" />
+                </div>
+              </div>
               {isLoading ? (
                 <div className="flex items-center gap-2 mt-2 py-1">
                   <RefreshCw className="w-4 h-4 animate-spin text-rose-500" />
                   <span className="text-xs font-semibold text-slate-400">Loading...</span>
                 </div>
               ) : (
-                <>
-                  <p className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-2">
+                <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
+                  <p className="text-2xl font-black text-rose-600 dark:text-rose-400">
                     {currencySymbol}{expenseSummary.totalExpenseAmount}
                   </p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">Electricity, Wages, Solvents & Custom bills</p>
-                </>
+                  <div className="flex items-center gap-2 text-[11px] font-bold">
+                    <span className="px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
+                      Cash: {currencySymbol}{expenseSummary.cashExpenses}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
+                      Bank/UPI: {currencySymbol}{expenseSummary.bankExpenses}
+                    </span>
+                  </div>
+                </div>
               )}
             </div>
 
-            <div className="glass-card p-4 border-l-4 border-l-amber-500 relative overflow-hidden">
-              <span className="text-xs font-bold text-slate-500">Cash Paid Expenses</span>
+            <div className="glass-card p-4 border-l-4 border-l-emerald-500 relative overflow-hidden">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-500">Total Shop Income</span>
+                <div className="p-2 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600">
+                  <ArrowUpRight className="w-4 h-4" />
+                </div>
+              </div>
               {isLoading ? (
                 <div className="flex items-center gap-2 mt-2 py-1">
-                  <RefreshCw className="w-4 h-4 animate-spin text-amber-500" />
+                  <RefreshCw className="w-4 h-4 animate-spin text-emerald-500" />
                   <span className="text-xs font-semibold text-slate-400">Loading...</span>
                 </div>
               ) : (
-                <>
-                  <p className="text-2xl font-black text-slate-900 dark:text-white mt-2">
-                    {currencySymbol}{expenseSummary.cashExpenses}
+                <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
+                  <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                    {currencySymbol}{incomeSummary.totalIncomeAmount}
                   </p>
-                  <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">Paid from cash drawer</p>
-                </>
-              )}
-            </div>
-
-            <div className="glass-card p-4 border-l-4 border-l-blue-500 relative overflow-hidden">
-              <span className="text-xs font-bold text-slate-500">Bank / UPI Paid Expenses</span>
-              {isLoading ? (
-                <div className="flex items-center gap-2 mt-2 py-1">
-                  <RefreshCw className="w-4 h-4 animate-spin text-blue-500" />
-                  <span className="text-xs font-semibold text-slate-400">Loading...</span>
+                  <div className="flex items-center gap-2 text-[11px] font-bold">
+                    <span className="px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
+                      Cash: {currencySymbol}{incomeSummary.cashIncome}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
+                      Bank/UPI: {currencySymbol}{incomeSummary.bankIncome}
+                    </span>
+                  </div>
                 </div>
-              ) : (
-                <>
-                  <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-2">
-                    {currencySymbol}{expenseSummary.bankExpenses}
-                  </p>
-                  <p className="text-[11px] text-blue-600 dark:text-blue-400 mt-0.5">Online transfer payments</p>
-                </>
               )}
             </div>
           </div>
 
-          {/* Shop Expenses Filter Toggle & Bar */}
+          {/* Filter Toggle & Bar */}
           <div className="flex items-center justify-between">
             <button
               onClick={() => setShowExpFilterPanel(!showExpFilterPanel)}
@@ -715,6 +851,8 @@ export const AccountsPage: React.FC = () => {
                   setExpCategoryFilter('');
                   setExpPaymentMethodFilter('');
                   setExpSearch('');
+                  setExpPage(1);
+                  setIncPage(1);
                 }}
                 className="text-xs text-slate-400 hover:text-rose-500 font-semibold flex items-center gap-1"
               >
@@ -730,11 +868,12 @@ export const AccountsPage: React.FC = () => {
                   <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
                   <input
                     type="text"
-                    placeholder="Search expense description, vendor..."
+                    placeholder="Search expense or income..."
                     value={expSearch}
                     onChange={(e) => {
                       setExpSearch(e.target.value);
                       setExpPage(1);
+                      setIncPage(1);
                     }}
                     className="w-full pl-9 pr-4 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
                   />
@@ -769,6 +908,7 @@ export const AccountsPage: React.FC = () => {
                     onChange={(e) => {
                       setExpPaymentMethodFilter(e.target.value);
                       setExpPage(1);
+                      setIncPage(1);
                     }}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none"
                   >
@@ -782,127 +922,273 @@ export const AccountsPage: React.FC = () => {
             </div>
           )}
 
-          {/* SHOP EXPENSES TABLE */}
-          <div className="glass-card overflow-hidden">
-            {expenses.length === 0 ? (
-              <div className="text-center py-12 text-slate-500 text-xs">
-                No shop expenses recorded yet. Click "+ Add Shop Expense" to log bills & wages.
+          {/* SEPARATE SHEETS: LEFT = EXPENSE, RIGHT = INCOME */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+            {/* LEFT SHEET: EXPENSE */}
+            <div className="glass-card overflow-hidden border-t-4 border-t-rose-500">
+              <div className="flex items-center justify-between px-4 py-3 bg-rose-50/70 dark:bg-rose-950/30 border-b border-slate-200 dark:border-slate-800">
+                <div className="flex items-center gap-2">
+                  <TrendingDown className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                  <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">Expense Sheet</h3>
+                  <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-[10px] font-bold">
+                    {expTotal}
+                  </span>
+                </div>
+                <span className="font-black text-xs text-rose-600 dark:text-rose-400">
+                  -{currencySymbol}{expenseSummary.totalExpenseAmount}
+                </span>
               </div>
-            ) : (
-              <div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 font-semibold border-b border-slate-200 dark:border-slate-800">
-                      <tr>
-                        <th className="py-3 px-4">Voucher & Date</th>
-                        <th className="py-3 px-4">Category</th>
-                        <th className="py-3 px-4">Paid To / Vendor</th>
-                        <th className="py-3 px-4">Payment Method</th>
-                        <th className="py-3 px-4 text-right">Amount</th>
-                        <th className="py-3 px-4 text-center">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-800 dark:text-slate-200">
-                      {expenses.map((exp) => (
-                        <tr key={exp._id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <p className="font-mono font-bold text-slate-900 dark:text-white">{exp.voucherNumber}</p>
-                            <p className="text-[10px] text-slate-400">
-                              {new Date(exp.expenseDate).toLocaleDateString('en-GB')}
-                            </p>
-                          </td>
 
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <span className="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-bold text-[10px] flex items-center gap-1 w-fit">
-                              <Tag className="w-3 h-3 text-rose-500" />
-                              <span>{exp.category}</span>
-                            </span>
-                          </td>
-
-                          <td className="py-3.5 px-4">
-                            {exp.paidTo ? (
-                              <p className="font-bold text-slate-900 dark:text-white">Paid to: {exp.paidTo}</p>
-                            ) : (
-                              <p className="text-slate-400 text-[11px]">-</p>
-                            )}
-                          </td>
-
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[11px]">
-                              {exp.paymentMethod}
-                            </span>
-                          </td>
-
-                          <td className="py-3.5 px-4 text-right font-black text-rose-600 dark:text-rose-400 text-sm whitespace-nowrap">
-                            -{currencySymbol}{exp.amount}
-                          </td>
-
-                          <td className="py-3.5 px-4 text-center">
-                            <div className="flex items-center justify-center gap-1.5">
-                              <button
-                                onClick={() => handleOpenEditExpense(exp)}
-                                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-                              >
-                                <Edit className="w-4 h-4" />
-                              </button>
-                              <button
-                                onClick={() => setDeleteExpenseId(exp._id)}
-                                className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-500"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </td>
+              {expenses.length === 0 ? (
+                <div className="text-center py-12 px-4 text-slate-500 text-xs">
+                  No expenses recorded yet. Click &quot;+ Expense&quot; at the top right to add one.
+                </div>
+              ) : (
+                <div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 font-semibold border-b border-slate-200 dark:border-slate-800">
+                        <tr>
+                          <th className="py-2.5 px-3">Date &amp; Voucher</th>
+                          <th className="py-2.5 px-3">Category / Paid To</th>
+                          <th className="py-2.5 px-3">Method</th>
+                          <th className="py-2.5 px-3 text-right">Amount</th>
+                          <th className="py-2.5 px-3 text-center">Actions</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-800 dark:text-slate-200">
+                        {expenses.map((exp) => (
+                          <tr key={exp._id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              <p className="font-mono font-bold text-[11px] text-slate-900 dark:text-white">{exp.voucherNumber}</p>
+                              <p className="text-[10px] text-slate-400">
+                                {new Date(exp.expenseDate).toLocaleDateString('en-GB')}
+                              </p>
+                            </td>
 
-                {/* LIMIT & PAGINATION CONTROLS BAR */}
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="text-slate-500 font-semibold">Rows per page:</span>
-                    <select
-                      value={expLimit}
-                      onChange={(e) => {
-                        setExpLimit(Number(e.target.value));
-                        setExpPage(1);
-                      }}
-                      className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none font-bold"
-                    >
-                      <option value={10}>10</option>
-                      <option value={20}>20</option>
-                      <option value={50}>50</option>
-                      <option value={100}>100</option>
-                    </select>
-                    <span className="text-slate-500 font-medium ml-2">
-                      Showing {Math.min(expTotal, (expPage - 1) * expLimit + 1)} - {Math.min(expTotal, expPage * expLimit)} of {expTotal} expenses
-                    </span>
+                            <td className="py-3 px-3">
+                              <span className="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-bold text-[10px] inline-flex items-center gap-1 w-fit">
+                                <Tag className="w-3 h-3 text-rose-500" />
+                                <span>{exp.category}</span>
+                              </span>
+                              {exp.paidTo && (
+                                <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 mt-0.5">
+                                  Paid to: {exp.paidTo}
+                                </p>
+                              )}
+                            </td>
+
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[10px]">
+                                {exp.paymentMethod}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-3 text-right font-black text-rose-600 dark:text-rose-400 text-xs whitespace-nowrap">
+                              -{currencySymbol}{exp.amount}
+                            </td>
+
+                            <td className="py-3 px-3 text-center">
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  onClick={() => handleOpenEditExpense(exp)}
+                                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+                                  title="Edit Expense"
+                                >
+                                  <Edit className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  onClick={() => setDeleteExpenseId(exp._id)}
+                                  className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-500"
+                                  title="Delete Expense"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      disabled={expPage <= 1}
-                      onClick={() => setExpPage((p) => Math.max(1, p - 1))}
-                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center gap-1"
-                    >
-                      <ChevronLeft className="w-4 h-4" /> Previous
-                    </button>
-                    <span className="px-2 font-bold text-slate-700 dark:text-slate-300">
-                      Page {expPage} of {expTotalPages || 1}
-                    </span>
-                    <button
-                      disabled={expPage >= expTotalPages}
-                      onClick={() => setExpPage((p) => Math.min(expTotalPages, p + 1))}
-                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center gap-1"
-                    >
-                      Next <ChevronRight className="w-4 h-4" />
-                    </button>
+                  {/* EXPENSE PAGINATION CONTROLS BAR */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 text-[11px]">
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={expLimit}
+                        onChange={(e) => {
+                          setExpLimit(Number(e.target.value));
+                          setExpPage(1);
+                        }}
+                        className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none font-bold"
+                      >
+                        <option value={10}>10</option>
+                        <option value={20}>20</option>
+                        <option value={50}>50</option>
+                      </select>
+                      <span className="text-slate-500 font-medium">
+                        {Math.min(expTotal, (expPage - 1) * expLimit + 1)}-{Math.min(expTotal, expPage * expLimit)} of {expTotal}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        disabled={expPage <= 1}
+                        onClick={() => setExpPage((p) => Math.max(1, p - 1))}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center gap-0.5"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" /> Prev
+                      </button>
+                      <span className="px-1.5 font-bold text-slate-700 dark:text-slate-300">
+                        {expPage}/{expTotalPages || 1}
+                      </span>
+                      <button
+                        disabled={expPage >= expTotalPages}
+                        onClick={() => setExpPage((p) => Math.min(expTotalPages, p + 1))}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center gap-0.5"
+                      >
+                        Next <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
+              )}
+            </div>
+
+            {/* RIGHT SHEET: INCOME */}
+            <div className="glass-card overflow-hidden border-t-4 border-t-emerald-500">
+              <div className="flex items-center justify-between px-4 py-3 bg-emerald-50/70 dark:bg-emerald-950/30 border-b border-slate-200 dark:border-slate-800">
+                <div className="flex items-center gap-2">
+                  <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">Income Sheet</h3>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                    {incTotal}
+                  </span>
+                </div>
+                <span className="font-black text-xs text-emerald-600 dark:text-emerald-400">
+                  +{currencySymbol}{incomeSummary.totalIncomeAmount}
+                </span>
               </div>
-            )}
+
+              {shopIncomes.length === 0 ? (
+                <div className="text-center py-12 px-4 text-slate-500 text-xs">
+                  No manual income recorded yet. Click &quot;+ Add Income&quot; at the top right to add one.
+                </div>
+              ) : (
+                <div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 font-semibold border-b border-slate-200 dark:border-slate-800">
+                        <tr>
+                          <th className="py-2.5 px-3">Date &amp; Ref</th>
+                          <th className="py-2.5 px-3">Source / Details</th>
+                          <th className="py-2.5 px-3">Method</th>
+                          <th className="py-2.5 px-3 text-right">Amount</th>
+                          <th className="py-2.5 px-3 text-center">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-800 dark:text-slate-200">
+                        {shopIncomes.map((inc) => (
+                          <tr key={inc._id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              <p className="font-mono font-bold text-[11px] text-slate-900 dark:text-white">{inc.refNumber}</p>
+                              <p className="text-[10px] text-slate-400">
+                                {new Date(inc.incomeDate).toLocaleDateString('en-GB')}
+                              </p>
+                            </td>
+
+                            <td className="py-3 px-3">
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold text-[10px] inline-flex items-center gap-1 w-fit">
+                                <Tag className="w-3 h-3 text-emerald-500" />
+                                <span>{inc.source}</span>
+                              </span>
+                              {(inc.receivedFrom || inc.notes) && (
+                                <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 mt-0.5">
+                                  {inc.receivedFrom ? `From: ${inc.receivedFrom}` : ''}
+                                  {inc.receivedFrom && inc.notes ? ' · ' : ''}
+                                  {inc.notes || ''}
+                                </p>
+                              )}
+                            </td>
+
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[10px]">
+                                {inc.paymentMethod}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-3 text-right font-black text-emerald-600 dark:text-emerald-400 text-xs whitespace-nowrap">
+                              +{currencySymbol}{inc.amount}
+                            </td>
+
+                            <td className="py-3 px-3 text-center">
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  onClick={() => handleOpenEditIncome(inc)}
+                                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+                                  title="Edit Income"
+                                >
+                                  <Edit className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  onClick={() => setDeleteIncomeId(inc._id)}
+                                  className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-500"
+                                  title="Delete Income"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* INCOME PAGINATION CONTROLS BAR */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 text-[11px]">
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={incLimit}
+                        onChange={(e) => {
+                          setIncLimit(Number(e.target.value));
+                          setIncPage(1);
+                        }}
+                        className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none font-bold"
+                      >
+                        <option value={10}>10</option>
+                        <option value={20}>20</option>
+                        <option value={50}>50</option>
+                      </select>
+                      <span className="text-slate-500 font-medium">
+                        {Math.min(incTotal, (incPage - 1) * incLimit + 1)}-{Math.min(incTotal, incPage * incLimit)} of {incTotal}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        disabled={incPage <= 1}
+                        onClick={() => setIncPage((p) => Math.max(1, p - 1))}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center gap-0.5"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" /> Prev
+                      </button>
+                      <span className="px-1.5 font-bold text-slate-700 dark:text-slate-300">
+                        {incPage}/{incTotalPages || 1}
+                      </span>
+                      <button
+                        disabled={incPage >= incTotalPages}
+                        onClick={() => setIncPage((p) => Math.min(incTotalPages, p + 1))}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center gap-0.5"
+                      >
+                        Next <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1390,6 +1676,150 @@ export const AccountsPage: React.FC = () => {
         </div>
       )}
 
+      {/* ADD / EDIT MANUAL INCOME MODAL */}
+      {showIncomeModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-md p-6 space-y-4">
+            <div className="flex justify-between items-center pb-2 border-b border-slate-100 dark:border-slate-800">
+              <h3 className="font-bold text-base text-slate-900 dark:text-white">
+                {editingIncome ? 'Edit Income Record' : 'Add Income'}
+              </h3>
+              <button onClick={() => setShowIncomeModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveIncome} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Income Title / Source *
+                </label>
+                <div className="flex gap-1.5 mb-1.5 overflow-x-auto pb-1">
+                  {['Walk-in Cash', 'Extra Service', 'Other Income'].map((src) => (
+                    <button
+                      key={src}
+                      type="button"
+                      onClick={() => setIncomeFormData({ ...incomeFormData, source: src })}
+                      className={`px-2.5 py-1 rounded-xl text-[10px] font-bold shrink-0 transition-all ${
+                        incomeFormData.source === src
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                      }`}
+                    >
+                      {src}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={incomeFormData.source}
+                  onChange={(e) => setIncomeFormData({ ...incomeFormData, source: e.target.value })}
+                  placeholder="e.g. Cash counter, Extra service, Scrap sale"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 font-bold"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Amount ({currencySymbol}) *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    value={incomeFormData.amount}
+                    onChange={(e) => setIncomeFormData({ ...incomeFormData, amount: e.target.value })}
+                    placeholder="e.g. 500"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Payment Method
+                  </label>
+                  <select
+                    value={incomeFormData.paymentMethod}
+                    onChange={(e) => setIncomeFormData({ ...incomeFormData, paymentMethod: e.target.value as any })}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none"
+                  >
+                    <option value="Cash">Cash</option>
+                    <option value="Bank / UPI">Bank / UPI</option>
+                    <option value="Card">Card</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Received From
+                  </label>
+                  <input
+                    type="text"
+                    value={incomeFormData.receivedFrom}
+                    onChange={(e) => setIncomeFormData({ ...incomeFormData, receivedFrom: e.target.value })}
+                    placeholder="Optional name"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Income Date
+                  </label>
+                  <input
+                    type="date"
+                    value={incomeFormData.incomeDate}
+                    onChange={(e) => setIncomeFormData({ ...incomeFormData, incomeDate: e.target.value })}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Notes
+                </label>
+                <input
+                  type="text"
+                  value={incomeFormData.notes}
+                  onChange={(e) => setIncomeFormData({ ...incomeFormData, notes: e.target.value })}
+                  placeholder="Optional remarks"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none"
+                />
+              </div>
+
+              <div className="pt-2 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowIncomeModal(false)}
+                  className="flex-1 py-2 rounded-xl border text-xs font-semibold text-slate-600 dark:text-slate-400"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingIncome}
+                  className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  {isSavingIncome ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>Saving Income...</span>
+                    </>
+                  ) : (
+                    <span>Save Income</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Delete Expense Confirmation Modal */}
       <ConfirmModal
         isOpen={!!deleteExpenseId}
@@ -1399,6 +1829,17 @@ export const AccountsPage: React.FC = () => {
         variant="danger"
         onConfirm={confirmDeleteExpense}
         onCancel={() => setDeleteExpenseId(null)}
+      />
+
+      {/* Delete Income Confirmation Modal */}
+      <ConfirmModal
+        isOpen={!!deleteIncomeId}
+        title="Delete Income Record"
+        message="Are you sure you want to delete this income record?"
+        confirmText="Delete Income"
+        variant="danger"
+        onConfirm={confirmDeleteIncome}
+        onCancel={() => setDeleteIncomeId(null)}
       />
     </div>
   );

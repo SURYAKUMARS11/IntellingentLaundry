@@ -192,6 +192,19 @@ export interface Expense {
   updatedAt?: string;
 }
 
+export interface ShopIncome {
+  _id: string;
+  refNumber: string;
+  incomeDate: string;
+  source: string;
+  amount: number;
+  paymentMethod: 'Cash' | 'Bank / UPI' | 'Card';
+  receivedFrom?: string;
+  notes?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface AccountsTransaction {
   id: string;
   refNumber: string;

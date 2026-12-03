@@ -8,6 +8,7 @@ import {
   Setting,
   DashboardStats,
   Expense,
+  ShopIncome,
   AccountsSummary,
   AccountsTransaction,
 } from '../types';
@@ -854,6 +855,101 @@ export const deleteExpenseApi = async (id: string) => {
   }
 };
 
+// --- Manual Shop Income API (isolated from Order Accounts & Reports) ---
+export const fetchShopIncomes = async (
+  params: { paymentMethod?: string; search?: string; dateFrom?: string; dateTo?: string; page?: number; limit?: number } = {}
+) => {
+  const cleanParams: Record<string, string> = {};
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== '') cleanParams[k] = String(v);
+  });
+  const query = new URLSearchParams(cleanParams).toString();
+  try {
+    return await fetchApi(`/expenses/incomes?${query}`);
+  } catch (err) {
+    let incomes = getMockShopIncomes();
+    if (params.paymentMethod) incomes = incomes.filter((i) => i.paymentMethod === params.paymentMethod);
+    if (params.search) {
+      const q = params.search.toLowerCase();
+      incomes = incomes.filter(
+        (i) =>
+          i.refNumber.toLowerCase().includes(q) ||
+          i.source.toLowerCase().includes(q) ||
+          (i.receivedFrom && i.receivedFrom.toLowerCase().includes(q)) ||
+          (i.notes && i.notes.toLowerCase().includes(q))
+      );
+    }
+    const page = params.page || 1;
+    const limit = params.limit || 10;
+    const skip = (page - 1) * limit;
+    const paginated = incomes.slice(skip, skip + limit);
+
+    const totalIncomeAmount = incomes.reduce((acc, i) => acc + i.amount, 0);
+    const cashIncome = incomes.filter((i) => i.paymentMethod === 'Cash').reduce((acc, i) => acc + i.amount, 0);
+    const bankIncome = incomes.filter((i) => i.paymentMethod !== 'Cash').reduce((acc, i) => acc + i.amount, 0);
+
+    return {
+      success: true,
+      incomes: paginated,
+      summary: { totalIncomeAmount, cashIncome, bankIncome },
+      pagination: { total: incomes.length, page, limit, pages: Math.ceil(incomes.length / limit) || 1 },
+    };
+  }
+};
+
+export const createShopIncomeApi = async (incomeData: any) => {
+  try {
+    return await fetchApi('/expenses/incomes', {
+      method: 'POST',
+      body: JSON.stringify(incomeData),
+    });
+  } catch (err) {
+    const incomes = getMockShopIncomes();
+    const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const newInc: ShopIncome = {
+      _id: 'inc-' + Date.now(),
+      refNumber: `INC-${dateStr}-` + String(incomes.length + 1).padStart(4, '0'),
+      incomeDate: incomeData.incomeDate || new Date().toISOString(),
+      source: incomeData.source || 'Shop Income',
+      amount: Number(incomeData.amount) || 0,
+      paymentMethod: incomeData.paymentMethod || 'Cash',
+      receivedFrom: incomeData.receivedFrom || '',
+      notes: incomeData.notes || '',
+      createdAt: new Date().toISOString(),
+    };
+    incomes.unshift(newInc);
+    saveMockShopIncomes(incomes);
+    return { success: true, income: newInc };
+  }
+};
+
+export const updateShopIncomeApi = async (id: string, incomeData: any) => {
+  try {
+    return await fetchApi(`/expenses/incomes/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(incomeData),
+    });
+  } catch (err) {
+    const incomes = getMockShopIncomes();
+    const idx = incomes.findIndex((i) => i._id === id);
+    if (idx !== -1) {
+      incomes[idx] = { ...incomes[idx], ...incomeData };
+      saveMockShopIncomes(incomes);
+    }
+    return { success: true, income: incomes[idx] };
+  }
+};
+
+export const deleteShopIncomeApi = async (id: string) => {
+  try {
+    return await fetchApi(`/expenses/incomes/${id}`, { method: 'DELETE' });
+  } catch (err) {
+    const incomes = getMockShopIncomes().filter((i) => i._id !== id);
+    saveMockShopIncomes(incomes);
+    return { success: true };
+  }
+};
+
 export const fetchAccountsSummary = async (params: { dateFrom?: string; dateTo?: string; paymentMethod?: string } = {}) => {
   const query = new URLSearchParams(params as any).toString();
   let apiRes: any = null;
@@ -1290,6 +1386,14 @@ const getMockExpenses = (): Expense[] => {
 };
 
 const saveMockExpenses = (e: Expense[]) => localStorage.setItem('mock_expenses', JSON.stringify(e));
+
+const getMockShopIncomes = (): ShopIncome[] => {
+  const stored = localStorage.getItem('mock_shop_incomes');
+  if (stored) return JSON.parse(stored);
+  return [];
+};
+
+const saveMockShopIncomes = (incomes: ShopIncome[]) => localStorage.setItem('mock_shop_incomes', JSON.stringify(incomes));
 
 const getMockOrders = (): Order[] => {
   const stored = localStorage.getItem('mock_orders');
