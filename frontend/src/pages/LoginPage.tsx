@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { WashingMachine, Lock, User, Eye, EyeOff, Sparkles, CheckCircle2 } from 'lucide-react';
@@ -11,8 +11,21 @@ export const LoginPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const { login } = useAuth();
+  const { login, autoLogin, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      navigate('/dashboard', { replace: true });
+      return;
+    }
+    const manualLogout = sessionStorage.getItem('admin_manual_logout') === 'true';
+    if (!manualLogout) {
+      autoLogin().then((ok) => {
+        if (ok) navigate('/dashboard', { replace: true });
+      });
+    }
+  }, [isAuthenticated, autoLogin, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

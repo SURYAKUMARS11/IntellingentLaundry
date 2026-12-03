@@ -42,6 +42,34 @@ export const login = async (req: Request, res: Response) => {
   }
 };
 
+export const autoLogin = async (req: Request, res: Response) => {
+  try {
+    const admin = await Admin.findOne().select('-password');
+    if (!admin) {
+      return res.status(404).json({ success: false, message: 'Admin user not found' });
+    }
+
+    const token = generateToken(
+      { id: admin._id.toString(), username: admin.username, name: admin.name },
+      true
+    );
+
+    res.json({
+      success: true,
+      message: 'Auto-login successful',
+      token,
+      admin: {
+        id: admin._id,
+        username: admin.username,
+        name: admin.name,
+        email: admin.email,
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || 'Server error during auto-login' });
+  }
+};
+
 export const getMe = async (req: AuthRequest, res: Response) => {
   try {
     if (!req.user) {

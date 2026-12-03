@@ -135,6 +135,22 @@ export const loginApi = async (usernameOrCreds: any, passwordParam?: string) => 
 
 export const loginAdmin = loginApi;
 
+export const autoLoginAdmin = async () => {
+  try {
+    return await fetchApi('/auth/auto-login', {
+      method: 'POST',
+    });
+  } catch (err) {
+    const mockAdmin: Admin = {
+      id: 'admin-1',
+      username: 'adminIL',
+      name: 'Shop Owner',
+      email: 'owner@intelligentlaundry.com',
+    };
+    return { success: true, token: 'mock-jwt-token-xyz', admin: mockAdmin };
+  }
+};
+
 export const getMe = async () => {
   try {
     return await fetchApi('/auth/me');

@@ -26,10 +26,19 @@ import { MachinePage } from './pages/MachinePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 const ProtectedLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, autoLogin } = useAuth();
+  const [autoLoginFailed, setAutoLoginFailed] = React.useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = React.useState<boolean>(
     () => localStorage.getItem('sidebar_collapsed') === 'true'
   );
+
+  React.useEffect(() => {
+    if (!isLoading && !isAuthenticated && !autoLoginFailed) {
+      autoLogin().then((ok) => {
+        if (!ok) setAutoLoginFailed(true);
+      });
+    }
+  }, [isLoading, isAuthenticated, autoLoginFailed, autoLogin]);
 
   const toggleSidebar = () => {
     setIsSidebarCollapsed((prev) => {
@@ -39,7 +48,7 @@ const ProtectedLayout: React.FC<{ children: React.ReactNode }> = ({ children }) 
     });
   };
 
-  if (isLoading) {
+  if (isLoading || (!isAuthenticated && !autoLoginFailed)) {
     return (
       <div className="min-h-screen bg-slate-900 text-white flex items-center justify-center">
         <div className="text-center space-y-3">
