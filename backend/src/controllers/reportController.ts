@@ -5,6 +5,20 @@ import Service from '../models/Service';
 import Payment from '../models/Payment';
 import Expense from '../models/Expense';
 
+const getRemainingBalance = (o: any): number =>
+  o.remainingBalance !== undefined
+    ? Number(o.remainingBalance || 0)
+    : Math.max(0, Number(o.totalAmount || 0) - Number(o.advancePaid || 0));
+
+const isOrderOverdue = (o: any, todayStart: Date): boolean => {
+  if (o.status === 'Cancelled' || o.paymentStatus === 'Paid') return false;
+  if (getRemainingBalance(o) <= 0) return false;
+  if (!o.expectedDeliveryDate) return false;
+  const deliveryDate = new Date(o.expectedDeliveryDate);
+  if (isNaN(deliveryDate.getTime())) return false;
+  return deliveryDate < todayStart;
+};
+
 export const getDashboardStats = async (req: Request, res: Response) => {
   try {
     const {
@@ -17,6 +31,8 @@ export const getDashboardStats = async (req: Request, res: Response) => {
     } = req.query;
 
     const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
     let startDate: Date | null = null;
     let endDate: Date | null = null;
 
@@ -98,12 +114,7 @@ export const getDashboardStats = async (req: Request, res: Response) => {
       return sum + paid;
     }, 0);
 
-    const totalPendingBalance = ordersList.reduce((sum, o: any) => {
-      const rem = o.remainingBalance !== undefined
-        ? Number(o.remainingBalance || 0)
-        : Math.max(0, Number(o.totalAmount || 0) - Number(o.advancePaid || 0));
-      return sum + rem;
-    }, 0);
+    const totalPendingBalance = ordersList.reduce((sum, o: any) => sum + getRemainingBalance(o), 0);
 
     // 2. Cash Income (Payments Received strictly by payment collection date: paidAt)
     let paymentMatch: any = {};
@@ -154,14 +165,8 @@ export const getDashboardStats = async (req: Request, res: Response) => {
     const newCustomersCount = await Customer.countDocuments(customerQuery);
     const newCustomersList = await Customer.find(customerQuery).sort({ createdAt: -1, _id: -1 }).lean();
 
-    // 5. Overdue / Due Orders List & Count (Strictly orders with unpaid balance)
-    const overdueOrdersList = ordersList.filter((o: any) => {
-      if (o.status === 'Cancelled' || o.paymentStatus === 'Paid') return false;
-      const rem = o.remainingBalance !== undefined
-        ? Number(o.remainingBalance || 0)
-        : Math.max(0, Number(o.totalAmount || 0) - Number(o.advancePaid || 0));
-      return rem > 0;
-    });
+    // 5. Overdue Orders List & Count (Unpaid balance past expected delivery date)
+    const overdueOrdersList = ordersList.filter((o: any) => isOrderOverdue(o, todayStart));
     const overdueOrdersCount = overdueOrdersList.length;
 
     // 6. Delivered Orders List, Count & Delivered Revenue
@@ -175,9 +180,6 @@ export const getDashboardStats = async (req: Request, res: Response) => {
     }, 0);
 
     // Calculate revenue from payments & order totals
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-    
     const [todayPayments, todayOrdersSum] = await Promise.all([
       Payment.aggregate([
         { $match: { paidAt: { $gte: todayStart, $lte: todayEnd } } },
@@ -227,31 +229,23 @@ export const getDashboardStats = async (req: Request, res: Response) => {
     const monthAdvTotal = monthOrdersSum[0]?.totalAdv || 0;
     const monthlyRevenue = monthPayTotal > 0 ? monthPayTotal : monthAdvTotal;
 
-    // 7. All-Time Pending Dues (Unrestricted by date filters)
+    // 7. All-Time Overdue Dues (Unrestricted by dashboard date filters, strictly past expected delivery date)
     const allTimePendingRaw = await Order.find({
       status: { $ne: 'Cancelled' },
+      paymentStatus: { $ne: 'Paid' },
+      expectedDeliveryDate: { $lt: todayStart },
       $or: [
         { remainingBalance: { $gt: 0 } },
         { paymentStatus: { $in: ['Pending', 'Partially Paid'] } },
       ],
     }).sort({ orderDate: -1, createdAt: -1 }).lean();
 
-    const allTimePendingOrders = allTimePendingRaw.filter((o: any) => {
-      const rem = o.remainingBalance !== undefined
-        ? Number(o.remainingBalance || 0)
-        : Math.max(0, Number(o.totalAmount || 0) - Number(o.advancePaid || 0));
-      return rem > 0 && o.paymentStatus !== 'Paid';
-    });
+    const allTimePendingOrders = allTimePendingRaw.filter((o: any) => isOrderOverdue(o, todayStart));
 
-    const allTimePendingTotal = allTimePendingOrders.reduce((sum, o: any) => {
-      const rem = o.remainingBalance !== undefined
-        ? Number(o.remainingBalance || 0)
-        : Math.max(0, Number(o.totalAmount || 0) - Number(o.advancePaid || 0));
-      return sum + rem;
-    }, 0);
+    const allTimePendingTotal = allTimePendingOrders.reduce((sum, o: any) => sum + getRemainingBalance(o), 0);
     const allTimePendingCount = allTimePendingOrders.length;
 
-    // Group all-time pending orders month-by-month
+    // Group all-time overdue orders month-by-month
     const monthlyPendingMap: {
       [key: string]: {
         monthKey: string;
@@ -280,10 +274,7 @@ export const getDashboardStats = async (req: Request, res: Response) => {
           orders: [],
         };
       }
-      const rem = o.remainingBalance !== undefined
-        ? Number(o.remainingBalance || 0)
-        : Math.max(0, Number(o.totalAmount || 0) - Number(o.advancePaid || 0));
-      monthlyPendingMap[sortKey].totalDue += rem;
+      monthlyPendingMap[sortKey].totalDue += getRemainingBalance(o);
       monthlyPendingMap[sortKey].count += 1;
       monthlyPendingMap[sortKey].orders.push(o);
     });

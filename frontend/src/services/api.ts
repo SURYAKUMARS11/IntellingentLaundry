@@ -1029,12 +1029,19 @@ export const fetchDashboardStats = async (params: {
   const localCustomers = getMockCustomers();
 
   const now = new Date();
-  const isOrderOverdue = (o: Order) => {
-    if (o.status === 'Cancelled' || o.paymentStatus === 'Paid') return false;
-    const rem = o.remainingBalance !== undefined
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const getRemainingBalance = (o: Order): number =>
+    o.remainingBalance !== undefined
       ? Number(o.remainingBalance || 0)
       : Math.max(0, Number(o.totalAmount || 0) - Number(o.advancePaid || 0));
-    return rem > 0;
+
+  const isOrderOverdue = (o: Order) => {
+    if (o.status === 'Cancelled' || o.paymentStatus === 'Paid') return false;
+    if (getRemainingBalance(o) <= 0) return false;
+    if (!o.expectedDeliveryDate) return false;
+    const deliveryDate = new Date(o.expectedDeliveryDate);
+    if (isNaN(deliveryDate.getTime())) return false;
+    return deliveryDate < todayStart;
   };
 
   const activeOrds = localOrders.filter((o) => o.status !== 'Delivered' && o.status !== 'Cancelled');
@@ -1050,20 +1057,9 @@ export const fetchDashboardStats = async (params: {
   }, 0);
   const monthlyRev = totalRev;
 
-  const allTimePendingOrders = localOrders.filter((o) => {
-    if (o.status === 'Cancelled') return false;
-    const rem = o.remainingBalance !== undefined
-      ? Number(o.remainingBalance || 0)
-      : Math.max(0, Number(o.totalAmount || 0) - Number(o.advancePaid || 0));
-    return rem > 0 && o.paymentStatus !== 'Paid';
-  });
+  const allTimePendingOrders = localOrders.filter(isOrderOverdue);
 
-  const allTimePendingTotal = allTimePendingOrders.reduce((sum, o) => {
-    const rem = o.remainingBalance !== undefined
-      ? Number(o.remainingBalance || 0)
-      : Math.max(0, Number(o.totalAmount || 0) - Number(o.advancePaid || 0));
-    return sum + rem;
-  }, 0);
+  const allTimePendingTotal = allTimePendingOrders.reduce((sum, o) => sum + getRemainingBalance(o), 0);
 
   const monthlyPendingMap: {
     [key: string]: {

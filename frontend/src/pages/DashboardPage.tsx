@@ -237,6 +237,13 @@ export const DashboardPage: React.FC = () => {
     'Cancelled',
   ];
 
+  const formatDateOnly = (dateStr?: string | Date) => {
+    if (!dateStr) return 'N/A';
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return 'N/A';
+    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  };
+
   const formatDateTime = (dateStr?: string | Date) => {
     if (!dateStr) return 'N/A';
     const d = new Date(dateStr);
@@ -691,7 +698,7 @@ export const DashboardPage: React.FC = () => {
                 {activeCard === 'overdue' && (
                   overdueViewMode === 'filter'
                     ? `Overdue Orders (${overdueOrdersList.length})`
-                    : `All-Time Dues by Month (${stats?.allTimePendingCount ?? allTimePendingOrders.length})`
+                    : `All-Time Overdue by Month (${stats?.allTimePendingCount ?? allTimePendingOrders.length})`
                 )}
               </span>
 
@@ -710,7 +717,7 @@ export const DashboardPage: React.FC = () => {
               {activeCard === 'customers' && 'Showing new customer profiles registered during selected period.'}
               {activeCard === 'overdue' && (
                 overdueViewMode === 'filter'
-                  ? 'Showing orders with pending balance in selected period.'
+                  ? 'Showing unpaid orders past their expected delivery date in selected period.'
                   : ''
               )}
             </p>
@@ -1143,7 +1150,7 @@ export const DashboardPage: React.FC = () => {
               <div>
                 {paginatedList.length === 0 ? (
                   <div className="text-center py-8 text-slate-500 text-xs font-semibold">
-                    No pending due orders found in selected period. All orders are settled!
+                    No overdue orders found in selected period. All due dates are on track or settled!
                   </div>
                 ) : (
                   <div>
@@ -1153,7 +1160,7 @@ export const DashboardPage: React.FC = () => {
                           <tr>
                             <th className="py-3 px-4">Order ID</th>
                             <th className="py-3 px-4">Customer</th>
-                            <th className="py-3 px-4">Order Date & Time</th>
+                            <th className="py-3 px-4">Order & Delivery Date</th>
                             <th className="py-3 px-4">Total Amount</th>
                             <th className="py-3 px-4">Pending Balance</th>
                             <th className="py-3 px-4">Status</th>
@@ -1173,7 +1180,8 @@ export const DashboardPage: React.FC = () => {
                                 <p className="text-[10px] text-slate-400">+91 {ord.customerSnapshot?.mobile}</p>
                               </td>
                               <td className="py-3.5 px-4 text-slate-500 whitespace-nowrap">
-                                {formatDateTime(ord.orderDate)}
+                                <p>{formatDateTime(ord.orderDate)}</p>
+                                <p className="text-[10px] font-bold text-rose-500">Due: {formatDateOnly(ord.expectedDeliveryDate)}</p>
                               </td>
                               <td className="py-3.5 px-4 font-bold">
                                 {currencySymbol}{ord.totalAmount}
@@ -1222,6 +1230,7 @@ export const DashboardPage: React.FC = () => {
                             <div>
                               <p className="font-bold text-xs text-slate-900 dark:text-white">{ord.customerSnapshot?.name}</p>
                               <p className="text-[11px] text-slate-500">+91 {ord.customerSnapshot?.mobile}</p>
+                              <p className="text-[10px] font-bold text-rose-500">Due: {formatDateOnly(ord.expectedDeliveryDate)}</p>
                             </div>
                             <div className="text-right">
                               <p className="font-black text-sm text-rose-600 dark:text-rose-400">
@@ -1276,7 +1285,7 @@ export const DashboardPage: React.FC = () => {
                 {allTimePendingByMonth.length === 0 ? (
                   <div className="text-center py-10 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-slate-500 space-y-1">
                     <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">All Caught Up!</p>
-                    <p className="text-xs">Zero outstanding customer dues across all historical months.</p>
+                    <p className="text-xs">Zero overdue customer dues across all historical months.</p>
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -1311,7 +1320,7 @@ export const DashboardPage: React.FC = () => {
                                 <p className="text-xs sm:text-sm font-black text-rose-600 dark:text-rose-400">
                                   {currencySymbol}{grp.totalDue.toLocaleString('en-IN')}
                                 </p>
-                                <p className="text-[10px] text-slate-400 font-semibold">Pending Due</p>
+                                <p className="text-[10px] text-slate-400 font-semibold">Overdue</p>
                               </div>
                               <div className="p-1 rounded-lg text-slate-400 hover:text-slate-600">
                                 {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -1388,7 +1397,7 @@ export const DashboardPage: React.FC = () => {
                                       <tr>
                                         <th className="py-2.5 px-3">Order ID</th>
                                         <th className="py-2.5 px-3">Customer</th>
-                                        <th className="py-2.5 px-3">Order Date & Time</th>
+                                        <th className="py-2.5 px-3">Order & Delivery Date</th>
                                         <th className="py-2.5 px-3">Total Amount</th>
                                         <th className="py-2.5 px-3">Pending Balance</th>
                                         <th className="py-2.5 px-3">Status</th>
@@ -1412,7 +1421,8 @@ export const DashboardPage: React.FC = () => {
                                               <p className="text-[10px] text-slate-400">+91 {ord.customerSnapshot?.mobile}</p>
                                             </td>
                                             <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">
-                                              {formatDateTime(ord.orderDate || ord.createdAt)}
+                                              <p>{formatDateTime(ord.orderDate || ord.createdAt)}</p>
+                                              <p className="text-[10px] font-bold text-rose-500">Due: {formatDateOnly(ord.expectedDeliveryDate)}</p>
                                             </td>
                                             <td className="py-2.5 px-3 font-bold">
                                               {currencySymbol}{ord.totalAmount}
@@ -1472,6 +1482,7 @@ export const DashboardPage: React.FC = () => {
                                           <div>
                                             <p className="font-bold text-slate-900 dark:text-white">{ord.customerSnapshot?.name}</p>
                                             <p className="text-[10px] text-slate-400">+91 {ord.customerSnapshot?.mobile}</p>
+                                            <p className="text-[10px] font-bold text-rose-500">Due: {formatDateOnly(ord.expectedDeliveryDate)}</p>
                                           </div>
                                           <div className="text-right">
                                             <p className="font-black text-rose-600 dark:text-rose-400">
