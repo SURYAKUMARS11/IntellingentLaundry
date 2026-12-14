@@ -277,16 +277,33 @@ export const createOrder = async (req: Request, res: Response) => {
     }
 
     // Automated Background WhatsApp Notification on Order Creation
-    if (customerObj && customerObj.mobile) {
-      const receiptUrl = `https://intellingentlaundry-1.onrender.com/receipt/${order.orderNumber}?r=${order.orderNumber}`;
-      const msg = `Hello *${customerObj.name}*,\n\nYour official laundry invoice & receipt for Order *#${order.orderNumber}* is ready!\n\n📋 *Invoice Summary*:\n• Order Date: ${new Date(order.orderDate).toLocaleDateString('en-GB')}\n• Status: ${order.status}\n• Total Amount: ₹${order.totalAmount}\n• Advance Paid: ₹${order.advancePaid}\n• Remaining Balance: ₹${order.remainingBalance}\n\n🔗 *View & Print Invoice Directly*:\n${receiptUrl}\n\nThank you for choosing Intelligent Laundry!`;
-      sendAutomatedWhatsAppMessage(customerObj.mobile, msg);
+    let whatsappSent = false;
+    let whatsappMsg = '';
+    const mobile = customerObj?.mobile || order.customerSnapshot?.mobile;
+    if (mobile) {
+      try {
+        const frontendBase = (process.env.FRONTEND_URL || 'https://intellingentlaundry-1.onrender.com').replace(/\/$/, '');
+        const encodedOrderNum = encodeURIComponent(order.orderNumber);
+        const receiptUrl = `${frontendBase}/receipt/${encodedOrderNum}?r=${encodedOrderNum}`;
+        const msg = `Hello *${customerObj.name}*,\n\nYour official laundry invoice & receipt for Order *#${order.orderNumber}* is ready!\n\n📋 *Invoice Summary*:\n• Order Date: ${new Date(order.orderDate).toLocaleDateString('en-GB')}\n• Status: ${order.status}\n• Total Amount: ₹${order.totalAmount}\n• Advance Paid: ₹${order.advancePaid}\n• Remaining Balance: ₹${order.remainingBalance}\n\n🔗 *View & Print Invoice Directly*:\n${receiptUrl}\n\nThank you for choosing Intelligent Laundry!`;
+        whatsappSent = await sendAutomatedWhatsAppMessage(mobile, msg);
+        whatsappMsg = whatsappSent
+          ? `Order receipt sent via WhatsApp to +${mobile}`
+          : 'WhatsApp receipt could not be sent (check Settings connection or customer WhatsApp number).';
+      } catch (waErr: any) {
+        console.error('[WhatsApp Order Created Error]:', waErr.message);
+        whatsappMsg = `WhatsApp error: ${waErr.message}`;
+      }
+    } else {
+      whatsappMsg = `No mobile number found for order ${order.orderNumber}`;
     }
 
     res.status(201).json({
       success: true,
       message: 'Order created successfully',
       order,
+      whatsappSent,
+      whatsappMsg,
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
@@ -354,7 +371,7 @@ export const updateOrderStatus = async (req: Request, res: Response) => {
           if (whatsappSent) {
             whatsappMsg = `Invoice PDF sent automatically to +${mobile} via WhatsApp!`;
           } else {
-            whatsappMsg = `WhatsApp gateway is not connected. Connect in Settings to send automated PDF invoices.`;
+            whatsappMsg = `WhatsApp PDF could not be sent (check Settings connection or customer WhatsApp number).`;
           }
           console.log(`[WhatsApp Order Delivered PDF]: ${whatsappMsg}`);
         } catch (pdfErr: any) {

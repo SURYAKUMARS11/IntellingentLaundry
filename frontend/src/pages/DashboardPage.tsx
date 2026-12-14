@@ -12,6 +12,7 @@ import { StatusBadge } from '../components/ui/Badge';
 import { OrderDetailModal } from '../components/orders/OrderDetailModal';
 import { InvoiceView } from '../components/invoice/InvoiceView';
 import { PaymentModal } from '../components/orders/PaymentModal';
+import { useToast } from '../context/ToastContext';
 import {
   ShoppingBag,
   Clock,
@@ -89,6 +90,7 @@ export const DashboardPage: React.FC = () => {
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
 
+  const { showToast } = useToast();
   const navigate = useNavigate();
 
   const toggleMonthExpansion = (key: string) => {
@@ -184,10 +186,23 @@ export const DashboardPage: React.FC = () => {
 
   const handleQuickStatusUpdate = async (orderId: string, newStatus: OrderStatus) => {
     try {
-      await updateOrderStatusApi(orderId, newStatus);
+      const res = await updateOrderStatusApi(orderId, newStatus);
+      loadData();
+      if (newStatus === 'Delivered') {
+        if (res?.whatsappSent) {
+          showToast('✅ Order Delivered! WhatsApp PDF Invoice sent to customer.', 'success');
+        } else if (res?.whatsappMsg) {
+          showToast(`⚠️ Order Delivered! (${res.whatsappMsg})`, 'info');
+        } else {
+          showToast('✅ Order status updated to Delivered!', 'success');
+        }
+      } else {
+        showToast(`✅ Order status updated to "${newStatus}"!`, 'success');
+      }
       loadData();
     } catch (err) {
       console.error('Failed to bump status:', err);
+      showToast((err as any)?.message || 'Failed to update order status', 'error');
     }
   };
 

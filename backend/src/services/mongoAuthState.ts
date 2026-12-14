@@ -2,36 +2,69 @@ import WhatsAppSession from '../models/WhatsAppSession';
 import { proto, BufferJSON, initAuthCreds } from '@whiskeysockets/baileys';
 
 export const useMongoAuthState = async () => {
-  const writeData = async (data: any, key: string) => {
-    try {
-      const serialized = JSON.stringify(data, BufferJSON.replacer);
-      await WhatsAppSession.findOneAndUpdate(
-        { key },
-        { key, value: serialized },
-        { upsert: true, new: true }
-      );
-    } catch (err: any) {
-      console.error(`[MongoAuthState Write Error for ${key}]:`, err.message);
+  // In-memory cache keeps Signal key lookups fast while preserving MongoDB Atlas persistence
+  const cache = new Map<string, string>();
+  try {
+    const existingDocs = await WhatsAppSession.find().lean();
+    for (const doc of existingDocs) {
+      if (doc.key && doc.value) {
+        cache.set(doc.key, doc.value);
+      }
     }
+  } catch (err: any) {
+    console.error('[MongoAuthState Preload Error]:', err.message);
+  }
+
+  // Serialize writes so concurrent Signal key rotations / creds updates never race on upsert
+  let writeQueue: Promise<void> = Promise.resolve();
+
+  const enqueue = (task: () => Promise<void>): Promise<void> => {
+    const next = writeQueue.then(task, task);
+    writeQueue = next.catch(() => {});
+    return next;
+  };
+
+  const writeData = (data: any, key: string) => {
+    const serialized = JSON.stringify(data, BufferJSON.replacer);
+    cache.set(key, serialized);
+    return enqueue(async () => {
+      try {
+        await WhatsAppSession.findOneAndUpdate(
+          { key },
+          { key, value: serialized },
+          { upsert: true, new: true }
+        );
+      } catch (err: any) {
+        console.error(`[MongoAuthState Write Error for ${key}]:`, err.message);
+      }
+    });
   };
 
   const readData = async (key: string) => {
     try {
-      const doc = await WhatsAppSession.findOne({ key });
-      if (!doc || !doc.value) return null;
-      return JSON.parse(doc.value, BufferJSON.reviver);
+      let serialized = cache.get(key);
+      if (serialized === undefined) {
+        const doc = await WhatsAppSession.findOne({ key }).lean();
+        if (!doc || !doc.value) return null;
+        serialized = doc.value;
+        cache.set(key, serialized);
+      }
+      return JSON.parse(serialized, BufferJSON.reviver);
     } catch (err: any) {
       console.error(`[MongoAuthState Read Error for ${key}]:`, err.message);
       return null;
     }
   };
 
-  const removeData = async (key: string) => {
-    try {
-      await WhatsAppSession.deleteOne({ key });
-    } catch (err: any) {
-      console.error(`[MongoAuthState Remove Error for ${key}]:`, err.message);
-    }
+  const removeData = (key: string) => {
+    cache.delete(key);
+    return enqueue(async () => {
+      try {
+        await WhatsAppSession.deleteOne({ key });
+      } catch (err: any) {
+        console.error(`[MongoAuthState Remove Error for ${key}]:`, err.message);
+      }
+    });
   };
 
   const creds = (await readData('creds')) || initAuthCreds();
@@ -70,11 +103,14 @@ export const useMongoAuthState = async () => {
       return writeData(creds, 'creds');
     },
     clearState: async () => {
-      try {
-        await WhatsAppSession.deleteMany({});
-      } catch (err: any) {
-        console.error('[MongoAuthState Clear Error]:', err.message);
-      }
+      cache.clear();
+      await enqueue(async () => {
+        try {
+          await WhatsAppSession.deleteMany({});
+        } catch (err: any) {
+          console.error('[MongoAuthState Clear Error]:', err.message);
+        }
+      });
     },
   };
 };

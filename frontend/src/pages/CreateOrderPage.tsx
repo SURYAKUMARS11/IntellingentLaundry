@@ -453,6 +453,9 @@ export const CreateOrderPage: React.FC = () => {
       if (res.success && res.order) {
         setCreatedOrder(res.order);
         showToast(`✅ Order #${res.order.orderNumber} created successfully!`, 'success');
+        if (res.whatsappSent === false && res.whatsappMsg) {
+          showToast(`⚠️ ${res.whatsappMsg}`, 'info');
+        }
       } else {
         const msg = res.message || 'Failed to create order';
         setPosError(msg);
