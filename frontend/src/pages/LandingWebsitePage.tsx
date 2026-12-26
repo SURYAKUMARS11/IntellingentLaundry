@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { BrandName } from '../utils/brand';
 import { useNavigate } from 'react-router-dom';
 import { fetchSettings } from '../services/api';
 import { Setting } from '../types';
@@ -41,7 +42,7 @@ export const LandingWebsitePage: React.FC = () => {
     });
   }, []);
 
-  const shopName = 'Intelligent Laundry';
+  const shopName = 'Intelligent Laundry™';
   const logoUrl = setting?.logoUrl && !setting.logoUrl.includes('unsplash.com') ? setting.logoUrl : '/logo.jpg';
   const phone = setting?.phone || '+91 98765 43210';
   const cleanPhone = phone.replace(/\D/g, '');
@@ -169,7 +170,7 @@ export const LandingWebsitePage: React.FC = () => {
       name: 'Priya Sundaram',
       location: 'Malumichampatti, Coimbatore',
       rating: 5,
-      comment: 'IntelligentLaundry handled my silk saree polishing and wedding suit dry cleaning perfectly! No chemical smell and crisp packaging.',
+      comment: 'Intelligent Laundry™ handled my silk saree polishing and wedding suit dry cleaning perfectly! No chemical smell and crisp packaging.',
       tag: 'Verified Customer',
     },
     {
@@ -190,7 +191,7 @@ export const LandingWebsitePage: React.FC = () => {
 
   const faqs = [
     {
-      q: 'How do I book a service with IntelligentLaundry?',
+      q: 'How do I book a service with Intelligent Laundry™?',
       a: 'Simply call us directly on ' + phone + '! You can tap any "Call Store" button on this website to talk to our store team immediately.',
     },
     {
@@ -226,7 +227,7 @@ export const LandingWebsitePage: React.FC = () => {
             <img src={logoUrl} alt={shopName} className="h-9 sm:h-10 w-auto object-contain rounded-xl border border-slate-800 shadow-md" />
             <div>
               <span className="text-base sm:text-xl font-black text-white tracking-tight flex items-center gap-1.5">
-                {shopName} <span className="w-2 h-2 rounded-full bg-brand-500 animate-pulse" />
+                <BrandName name={shopName} /> <span className="w-2 h-2 rounded-full bg-brand-500 animate-pulse" />
               </span>
               <p className="text-[9px] sm:text-[10px] font-bold text-slate-400 -mt-0.5 tracking-wider uppercase">Smart & Eco Laundry</p>
             </div>
@@ -262,7 +263,7 @@ export const LandingWebsitePage: React.FC = () => {
         <div className="absolute inset-0 z-0">
           <img
             src="/hero_laundry.jpg"
-            alt="IntelligentLaundry Store"
+            alt="Intelligent Laundry™ Store"
             className="w-full h-full object-cover object-center scale-105"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/90 to-slate-950/80 backdrop-blur-xs" />
@@ -275,7 +276,18 @@ export const LandingWebsitePage: React.FC = () => {
           </div>
 
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-[1.12] max-w-3xl">
-            Professional Garment Care by <span className="bg-gradient-to-r from-brand-400 via-cyan-300 to-emerald-400 bg-clip-text text-transparent">{shopName}</span>
+            Professional Garment Care by{' '}
+            <span className="inline-flex items-baseline whitespace-nowrap">
+              <span className="bg-gradient-to-r from-brand-400 via-cyan-300 to-emerald-400 bg-clip-text text-transparent">
+                Intelligent Laundry
+              </span>
+              <sup
+                aria-label="trademark"
+                className="ml-[0.12em] text-[0.34em] font-extrabold tracking-[0.06em] leading-none relative -top-[1.05em] text-cyan-300 select-none"
+              >
+                TM
+              </sup>
+            </span>
           </h1>
 
           <p className="text-xs sm:text-base text-slate-200 leading-relaxed max-w-2xl font-medium">
@@ -450,7 +462,7 @@ export const LandingWebsitePage: React.FC = () => {
               <span>Why Choose Us</span>
             </div>
             <h2 className="text-2xl sm:text-4xl font-black text-white tracking-tight">
-              Why {shopName} is the Best Choice
+              Why <BrandName name={shopName} /> is the Best Choice
             </h2>
           </div>
 
@@ -551,7 +563,7 @@ export const LandingWebsitePage: React.FC = () => {
         <div className="max-w-3xl mx-auto px-4 sm:px-8 space-y-8">
           <div className="text-center space-y-2">
             <h2 className="text-2xl sm:text-3xl font-black text-white">Frequently Asked Questions</h2>
-            <p className="text-xs sm:text-sm text-slate-300">Common questions about {shopName} services.</p>
+            <p className="text-xs sm:text-sm text-slate-300">Common questions about <BrandName name={shopName} /> services.</p>
           </div>
 
           <div className="space-y-3">
@@ -593,7 +605,7 @@ export const LandingWebsitePage: React.FC = () => {
           </div>
           <h2 className="text-2xl sm:text-4xl font-black text-white">Have Garments to Clean?</h2>
           <p className="text-xs sm:text-sm text-slate-200 max-w-xl mx-auto">
-            Call <span className="font-extrabold text-white">{shopName}</span> directly to arrange service or ask any garment care questions!
+            Call <span className="font-extrabold text-white"><BrandName name={shopName} /></span> directly to arrange service or ask any garment care questions!
           </p>
           <a
             href={`tel:${cleanPhone}`}
@@ -611,7 +623,7 @@ export const LandingWebsitePage: React.FC = () => {
           <div className="space-y-3">
             <div className="flex items-center gap-2.5">
               <img src={logoUrl} alt={shopName} className="h-9 w-auto rounded-lg border border-slate-800" />
-              <span className="text-base sm:text-lg font-black text-white">{shopName}</span>
+              <span className="text-base sm:text-lg font-black text-white"><BrandName name={shopName} /></span>
             </div>
             <p className="text-slate-400 leading-relaxed">
               Smart & Eco Garment Cleaning, Dry Cleaning, Steam Pressing & Footwear Restoration.
@@ -678,8 +690,8 @@ export const LandingWebsitePage: React.FC = () => {
         </div>
 
         <div className="max-w-7xl mx-auto px-4 sm:px-8 pt-8 mt-8 border-t border-slate-900 flex justify-between items-center text-[11px] text-slate-500">
-          <p>© {new Date().getFullYear()} {shopName}. All rights reserved.</p>
-          <p>Powered by IntelligentLaundry Operating System</p>
+          <p>© {new Date().getFullYear()} <BrandName name={shopName} />. All rights reserved.</p>
+          <p>Powered by <BrandName name="Intelligent Laundry" /> Operating System</p>
         </div>
       </footer>
 

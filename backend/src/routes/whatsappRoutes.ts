@@ -26,7 +26,7 @@ router.post('/test', authMiddleware, async (req, res) => {
 
   const messageText =
     (typeof text === 'string' && text.trim()) ||
-    `Intelligent Laundry WhatsApp test message (${new Date().toLocaleString('en-GB')}). Gateway is working!`;
+    `Intelligent Laundry™ WhatsApp test message (${new Date().toLocaleString('en-GB')}). Gateway is working!`;
 
   const result = await sendAutomatedWhatsAppMessageDetailed(String(mobile).trim(), messageText);
   if (result.ok) {

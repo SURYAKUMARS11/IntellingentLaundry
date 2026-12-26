@@ -6,6 +6,7 @@ import { sendOrderWhatsAppPdfApi } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import { Order, Setting } from '../../types';
 import { StatusBadge } from '../ui/Badge';
+import { BrandName, getDisplayShopName } from '../../utils/brand';
 import { Printer, Smartphone, X, CheckCircle, Sparkles, Phone, Mail, MapPin, FileText, Send } from 'lucide-react';
 
 interface InvoiceViewProps {
@@ -23,7 +24,7 @@ export const InvoiceView: React.FC<InvoiceViewProps> = ({ order, setting, onClos
   // UPI Payment Details & QR Code Generator
   const shopUpiId = setting?.upiId || '9876543210@paytm';
   const shopGPayPhone = setting?.gpayNumber || setting?.phone || '9876543210';
-  const shopName = setting?.shopName || 'IntelligentLaundry';
+  const shopName = getDisplayShopName(setting);
   const dueAmount = order.remainingBalance > 0 ? order.remainingBalance : order.totalAmount;
   const upiPaymentUrl = `upi://pay?pa=${encodeURIComponent(shopUpiId)}&pn=${encodeURIComponent(shopName)}&am=${dueAmount}&cu=INR&tn=${encodeURIComponent('Order #' + order.orderNumber)}`;
 
@@ -197,13 +198,11 @@ export const InvoiceView: React.FC<InvoiceViewProps> = ({ order, setting, onClos
                       ? setting.logoUrl
                       : "/logo.jpg"
                   }
-                  alt="IntelligentLaundry Logo"
+                  alt="Intelligent Laundry™ Logo"
                   className="h-10 sm:h-12 w-auto object-contain rounded-xl border border-slate-200 shadow-xs"
                 />
                 <span className="text-brand-700 font-black tracking-tight">
-                  {setting?.shopName && setting.shopName !== 'IntelligentLaundry & Dry Cleaners'
-                    ? setting.shopName
-                    : 'Intelligent Laundry'}
+                  <BrandName name={shopName} />
                 </span>
               </div>
               <p className="text-xs font-semibold text-slate-500 mt-0.5">
@@ -381,7 +380,7 @@ export const InvoiceView: React.FC<InvoiceViewProps> = ({ order, setting, onClos
           {/* Footer Terms & Thank You */}
           <div className="mt-6 pt-4 border-t border-dashed border-slate-200 text-[10px] text-slate-500 text-center leading-relaxed">
             <p className="font-bold text-slate-800 mb-1.5 text-xs">
-              Thank you for choosing {setting?.shopName || 'IntelligentLaundry'}!
+              Thank you for choosing <BrandName name={shopName} />!
             </p>
             <div className="space-y-1 text-slate-600 font-semibold max-w-md mx-auto bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 text-left sm:text-center">
               <p>1. Please inspect clothes upon delivery.</p>

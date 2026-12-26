@@ -18,7 +18,7 @@ import { Settings, Store, Receipt, CheckCircle, Save, Trash2, Upload, X, FileSpr
 export const SettingsPage: React.FC = () => {
   const { showToast } = useToast();
   const [setting, setSetting] = useState<Setting>({
-    shopName: 'IntelligentLaundry',
+    shopName: 'Intelligent Laundry™',
     shopTagline: 'Smart & Premium Laundry Management',
     logoUrl: '/Intelligent Laundry.jpg.jpeg',
     phone: '+91 98765 43210',

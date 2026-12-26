@@ -11,6 +11,7 @@ import {
   sendAutomatedWhatsAppDocumentDetailed,
 } from '../services/whatsappGateway';
 import { generateInvoicePDFBuffer } from '../utils/pdfGenerator';
+import { getDisplayShopName } from '../utils/brand';
 
 export const getPublicOrderByNumber = async (req: Request, res: Response) => {
   try {
@@ -288,7 +289,9 @@ export const createOrder = async (req: Request, res: Response) => {
         const frontendBase = (process.env.FRONTEND_URL || 'https://intellingentlaundry-1.onrender.com').replace(/\/$/, '');
         const encodedOrderNum = encodeURIComponent(order.orderNumber);
         const receiptUrl = `${frontendBase}/receipt/${encodedOrderNum}?r=${encodedOrderNum}`;
-        const msg = `Hello *${customerObj.name}*,\n\nYour official laundry invoice & receipt for Order *#${order.orderNumber}* is ready!\n\n📋 *Invoice Summary*:\n• Order Date: ${new Date(order.orderDate).toLocaleDateString('en-GB')}\n• Status: ${order.status}\n• Total Amount: ₹${order.totalAmount}\n• Advance Paid: ₹${order.advancePaid}\n• Remaining Balance: ₹${order.remainingBalance}\n\n🔗 *View & Print Invoice Directly*:\n${receiptUrl}\n\nThank you for choosing Intelligent Laundry!`;
+        const setting = await Setting.findOne();
+        const brandName = getDisplayShopName(setting);
+        const msg = `Hello *${customerObj.name}*,\n\nYour official laundry invoice & receipt for Order *#${order.orderNumber}* is ready!\n\n📋 *Invoice Summary*:\n• Order Date: ${new Date(order.orderDate).toLocaleDateString('en-GB')}\n• Status: ${order.status}\n• Total Amount: ₹${order.totalAmount}\n• Advance Paid: ₹${order.advancePaid}\n• Remaining Balance: ₹${order.remainingBalance}\n\n🔗 *View & Print Invoice Directly*:\n${receiptUrl}\n\nThank you for choosing ${brandName}!`;
         const waResult = await sendAutomatedWhatsAppMessageDetailed(mobile, msg);
         whatsappSent = waResult.ok;
         whatsappMsg = waResult.ok

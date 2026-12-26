@@ -1431,7 +1431,7 @@ const getMockSettings = (): Setting => {
   const stored = localStorage.getItem('mock_settings');
   if (stored) return JSON.parse(stored);
   const initial: Setting = {
-    shopName: 'IntelligentLaundry',
+    shopName: 'Intelligent Laundry™',
     shopTagline: 'Smart & Premium Laundry Management',
     logoUrl: '/Intelligent Laundry.jpg.jpeg',
     phone: '+91 98765 43210',

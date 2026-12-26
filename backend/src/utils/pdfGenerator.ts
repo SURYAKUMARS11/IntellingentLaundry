@@ -2,6 +2,50 @@ import PDFDocument from 'pdfkit';
 import path from 'path';
 import fs from 'fs';
 import QRCode from 'qrcode';
+import { getDisplayShopName } from './brand';
+
+const drawTextWithTM = (
+  doc: PDFKit.PDFDocument,
+  text: string,
+  x: number,
+  y: number,
+  options: { fontSize: number; fontName: string; color: string; align?: 'left' | 'center'; width?: number }
+) => {
+  const { fontSize, fontName, color, align = 'left', width } = options;
+  const tmSize = Math.max(4.5, Number((fontSize * 0.44).toFixed(1)));
+  const tmGap = fontSize * 0.08;
+  const tmLift = fontSize * 0.04;
+  const parts = text.split('™');
+
+  if (parts.length === 1) {
+    doc.fontSize(fontSize).font(fontName).fillColor(color).text(text, x, y, align === 'center' && width ? { align, width } : align === 'center' ? { align } : undefined);
+    return;
+  }
+
+  let totalWidth = 0;
+  parts.forEach((part, idx) => {
+    doc.fontSize(fontSize).font(fontName);
+    totalWidth += doc.widthOfString(part);
+    if (idx < parts.length - 1) {
+      doc.fontSize(tmSize).font(fontName);
+      totalWidth += tmGap + doc.widthOfString('TM');
+    }
+  });
+
+  const targetWidth = width ?? (doc.page.width - x - doc.page.margins.right);
+  let cursorX = align === 'center' ? x + Math.max(0, (targetWidth - totalWidth) / 2) : x;
+
+  parts.forEach((part, idx) => {
+    if (part) {
+      doc.fontSize(fontSize).font(fontName).fillColor(color).text(part, cursorX, y, { lineBreak: false });
+      cursorX += doc.widthOfString(part);
+    }
+    if (idx < parts.length - 1) {
+      doc.fontSize(tmSize).font(fontName).fillColor(color).text('TM', cursorX + tmGap, y + tmLift, { lineBreak: false });
+      cursorX += tmGap + doc.widthOfString('TM');
+    }
+  });
+};
 
 const toAmount = (val: any): string => {
   const num = Number(val);
@@ -12,9 +56,7 @@ export const generateInvoicePDFBuffer = async (order: any, setting?: any): Promi
   // Generate QR Code PNG Buffer
   let qrBuffer: Buffer | null = null;
   const upiId = setting?.upiId || 'intelligentno1laundry@gmail.com';
-  const shopName = setting?.shopName && setting.shopName !== 'IntelligentLaundry & Dry Cleaners'
-    ? setting.shopName
-    : 'Intelligent Laundry';
+  const shopName = getDisplayShopName(setting);
   const dueAmount = (order.remainingBalance && order.remainingBalance > 0) ? order.remainingBalance : order.totalAmount;
   const upiPaymentUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(shopName)}&am=${dueAmount}&cu=INR&tn=${encodeURIComponent('Order #' + order.orderNumber)}`;
 
@@ -68,14 +110,14 @@ export const generateInvoicePDFBuffer = async (order: any, setting?: any): Promi
       if (logoPath) {
         try {
           doc.image(logoPath, 40, headerY, { width: 45, height: 45 });
-          doc.fontSize(20).fillColor('#0369a1').font('Helvetica-Bold').text(shopName, 95, headerY + 2);
+          drawTextWithTM(doc, shopName, 95, headerY + 2, { fontSize: 20, fontName: 'Helvetica-Bold', color: '#0369a1' });
           doc.fontSize(8.5).fillColor('#64748b').font('Helvetica').text('Smart & Premium Laundry Management', 95, headerY + 24);
         } catch (e) {
-          doc.fontSize(20).fillColor('#0369a1').font('Helvetica-Bold').text(shopName, 40, headerY);
+          drawTextWithTM(doc, shopName, 40, headerY, { fontSize: 20, fontName: 'Helvetica-Bold', color: '#0369a1' });
           doc.fontSize(8.5).fillColor('#64748b').font('Helvetica').text('Smart & Premium Laundry Management', 40, headerY + 22);
         }
       } else {
-        doc.fontSize(20).fillColor('#0369a1').font('Helvetica-Bold').text(shopName, 40, headerY);
+        drawTextWithTM(doc, shopName, 40, headerY, { fontSize: 20, fontName: 'Helvetica-Bold', color: '#0369a1' });
         doc.fontSize(8.5).fillColor('#64748b').font('Helvetica').text('Smart & Premium Laundry Management', 40, headerY + 22);
       }
 
@@ -211,7 +253,13 @@ export const generateInvoicePDFBuffer = async (order: any, setting?: any): Promi
       // Bottom Footer Banner with Exact Terms & Conditions
       const footerY = 720;
       doc.moveTo(40, footerY - 10).lineTo(555, footerY - 10).strokeColor('#e2e8f0').lineWidth(1).stroke();
-      doc.fontSize(9).fillColor('#0284c7').font('Helvetica-Bold').text(`Thank you for choosing ${shopName}!`, 40, footerY, { align: 'center' });
+      drawTextWithTM(doc, `Thank you for choosing ${shopName}!`, 40, footerY, {
+        fontSize: 9,
+        fontName: 'Helvetica-Bold',
+        color: '#0284c7',
+        align: 'center',
+        width: 515,
+      });
       
       doc.fontSize(7.5).fillColor('#475569').font('Helvetica');
       doc.text('1. Please inspect clothes upon delivery.', 40, footerY + 14, { align: 'center' });
@@ -256,14 +304,14 @@ export const generatePayslipPDFBuffer = async (data: IPayslipData, setting?: any
       doc.on('end', () => resolve(Buffer.concat(buffers)));
       doc.on('error', (err) => reject(err));
 
-      const shopName = setting?.storeName || setting?.shopName || setting?.companyName || 'INTELLIGENT LAUNDRY & DRY CLEANERS';
+      const shopName = getDisplayShopName(setting);
       const address = setting?.address || '123 Commercial Main Road, City Plaza, Sector 4';
       const phone = setting?.mobile || setting?.phone || '+91 98765 43210';
       const email = setting?.email || 'contact@intelligentlaundry.com';
 
       // Header
       let y = 45;
-      doc.fontSize(18).fillColor('#0f172a').font('Helvetica-Bold').text(shopName, 40, y);
+      drawTextWithTM(doc, shopName, 40, y, { fontSize: 18, fontName: 'Helvetica-Bold', color: '#0f172a' });
       doc.fontSize(8.5).fillColor('#64748b').font('Helvetica').text(address, 40, y + 22);
       doc.text(`Phone: ${phone} | Email: ${email}`, 40, y + 34);
 
@@ -385,7 +433,13 @@ export const generatePayslipPDFBuffer = async (data: IPayslipData, setting?: any
       // Footer
       y += 50;
       doc.moveTo(40, y).lineTo(555, y).strokeColor('#cbd5e1').lineWidth(1).stroke();
-      doc.fontSize(8).fillColor('#94a3b8').font('Helvetica-Oblique').text(`This is a computer generated salary payslip issued by ${shopName}.`, 40, y + 6, { align: 'center' });
+      drawTextWithTM(doc, `This is a computer generated salary payslip issued by ${shopName}.`, 40, y + 6, {
+        fontSize: 8,
+        fontName: 'Helvetica-Oblique',
+        color: '#94a3b8',
+        align: 'center',
+        width: 515,
+      });
 
       doc.end();
     } catch (err) {

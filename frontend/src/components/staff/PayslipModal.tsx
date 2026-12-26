@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { BrandName, getDisplayShopName } from '../../utils/brand';
 import {
   X,
   Printer,
@@ -176,7 +177,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
   const totalWeeklyPaid = weeklyPayouts.reduce((sum: number, p: IWeeklyPayout) => sum + Number(p.amount || 0), 0);
   const balanceDue = Math.max(0, netPayable - totalWeeklyPaid);
 
-  const shopName = shopSettings?.storeName || shopSettings?.companyName || 'INTELLIGENT LAUNDRY & DRY CLEANERS';
+  const shopName = getDisplayShopName(shopSettings);
   const shopAddress = shopSettings?.address || '123 Commercial Main Road, City Plaza, Sector 4';
   const shopPhone = shopSettings?.mobile || shopSettings?.phone || '+91 98765 43210';
   const shopEmail = shopSettings?.email || 'contact@intelligentlaundry.com';
@@ -624,7 +625,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b-2 border-slate-800 pb-4 sm:pb-5 gap-3">
                   <div>
                     <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight uppercase flex items-center gap-2">
-                      <Building2 className="w-5 h-5 text-brand-600" /> {shopName}
+                      <Building2 className="w-5 h-5 text-brand-600" /> <BrandName name={shopName} />
                     </h1>
                     <p className="text-xs text-slate-600 mt-1 max-w-md">{shopAddress}</p>
                     <p className="text-xs text-slate-600">Phone: {shopPhone} • Email: {shopEmail}</p>
@@ -756,7 +757,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
                 </div>
 
                 <div className="text-[10px] text-slate-400 text-center italic border-t border-slate-100 pt-2">
-                  This is a computer generated payslip document issued by {shopName}.
+                  This is a computer generated payslip document issued by <BrandName name={shopName} />.
                 </div>
               </div>
 

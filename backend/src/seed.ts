@@ -41,7 +41,7 @@ export const seedDatabase = async () => {
     let setting = await Setting.findOne();
     if (!setting) {
       setting = await Setting.create({
-        shopName: 'IntelligentLaundry & Dry Cleaners',
+        shopName: 'Intelligent Laundry™',
         shopTagline: 'Smart & Premium Laundry Management',
         logoUrl: 'https://images.unsplash.com/photo-1545173168-9f1947eebb7f?w=200&auto=format&fit=crop&q=80',
         phone: '+91 98765 43210',
