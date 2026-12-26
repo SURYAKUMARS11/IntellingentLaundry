@@ -573,7 +573,7 @@ export const createOrderApi = async (orderData: any) => {
     const res = await fetchApi('/orders', {
       method: 'POST',
       body: JSON.stringify(orderData),
-    });
+    }, 0);
     if (res.success && res.order) {
       const orders = getMockOrders();
       orders.unshift(res.order);
@@ -698,7 +698,7 @@ export const updateOrderStatusApi = async (id: string, status: string, note?: st
     return await fetchApi(`/orders/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status, note }),
-    });
+    }, 0);
   } catch (err) {
     const orders = getMockOrders();
     const idx = orders.findIndex((o) => o._id === id);
@@ -719,7 +719,7 @@ export const sendOrderWhatsAppPdfApi = async (id: string) => {
   try {
     return await fetchApi(`/orders/${id}/send-whatsapp-pdf`, {
       method: 'POST',
-    });
+    }, 0);
   } catch (err: any) {
     return { success: false, message: err.message || 'Failed to send WhatsApp PDF' };
   }
@@ -1676,7 +1676,7 @@ export const restoreMasterExcelBackupApi = async (file: File) => {
 
 export const fetchWhatsAppStatus = async () => {
   try {
-    return await fetchApi('/whatsapp/status');
+    return await fetchApiNetwork('/whatsapp/status', {}, 0);
   } catch (err) {
     return { success: false, connected: false };
   }
@@ -1684,10 +1684,17 @@ export const fetchWhatsAppStatus = async () => {
 
 export const disconnectWhatsAppApi = async () => {
   try {
-    return await fetchApi('/whatsapp/disconnect', { method: 'POST' });
+    return await fetchApi('/whatsapp/disconnect', { method: 'POST' }, 0);
   } catch (err) {
     return { success: false };
   }
+};
+
+export const sendWhatsAppTestMessageApi = async (mobile: string, text?: string) => {
+  return await fetchApiNetwork('/whatsapp/test', {
+    method: 'POST',
+    body: JSON.stringify({ mobile, text }),
+  }, 0);
 };
 
 export const importOldAppOrdersJsonApi = async (jsonPayload: any) => {

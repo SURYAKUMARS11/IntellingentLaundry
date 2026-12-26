@@ -18,7 +18,7 @@
     "@types/node": "^20.14.10",
     "@types/pdfkit": "^0.17.6",
     "@types/qrcode": "^1.5.5",
-    "@whiskeysockets/baileys": "^6.7.9",
+    "@whiskeysockets/baileys": "^6.7.24",
     "bcryptjs": "^2.4.3",
     "compression": "^1.8.1",
     "cors": "^2.8.5",

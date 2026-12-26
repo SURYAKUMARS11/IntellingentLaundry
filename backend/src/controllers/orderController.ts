@@ -6,7 +6,10 @@ import Payment from '../models/Payment';
 import Setting from '../models/Setting';
 import { generateOrderNumber } from '../utils/orderNumberGenerator';
 import { generateQRCodeDataUrl } from '../utils/qrGenerator';
-import { sendAutomatedWhatsAppMessage, sendAutomatedWhatsAppDocument } from '../services/whatsappGateway';
+import {
+  sendAutomatedWhatsAppMessageDetailed,
+  sendAutomatedWhatsAppDocumentDetailed,
+} from '../services/whatsappGateway';
 import { generateInvoicePDFBuffer } from '../utils/pdfGenerator';
 
 export const getPublicOrderByNumber = async (req: Request, res: Response) => {
@@ -286,10 +289,11 @@ export const createOrder = async (req: Request, res: Response) => {
         const encodedOrderNum = encodeURIComponent(order.orderNumber);
         const receiptUrl = `${frontendBase}/receipt/${encodedOrderNum}?r=${encodedOrderNum}`;
         const msg = `Hello *${customerObj.name}*,\n\nYour official laundry invoice & receipt for Order *#${order.orderNumber}* is ready!\n\n📋 *Invoice Summary*:\n• Order Date: ${new Date(order.orderDate).toLocaleDateString('en-GB')}\n• Status: ${order.status}\n• Total Amount: ₹${order.totalAmount}\n• Advance Paid: ₹${order.advancePaid}\n• Remaining Balance: ₹${order.remainingBalance}\n\n🔗 *View & Print Invoice Directly*:\n${receiptUrl}\n\nThank you for choosing Intelligent Laundry!`;
-        whatsappSent = await sendAutomatedWhatsAppMessage(mobile, msg);
-        whatsappMsg = whatsappSent
+        const waResult = await sendAutomatedWhatsAppMessageDetailed(mobile, msg);
+        whatsappSent = waResult.ok;
+        whatsappMsg = waResult.ok
           ? `Order receipt sent via WhatsApp to +${mobile}`
-          : 'WhatsApp receipt could not be sent (check Settings connection or customer WhatsApp number).';
+          : `WhatsApp receipt failed: ${waResult.error || 'Unknown error'}`;
       } catch (waErr: any) {
         console.error('[WhatsApp Order Created Error]:', waErr.message);
         whatsappMsg = `WhatsApp error: ${waErr.message}`;
@@ -366,12 +370,13 @@ export const updateOrderStatus = async (req: Request, res: Response) => {
           // Send ONLY the PDF document attachment over WhatsApp
           const pdfBuffer = await generateInvoicePDFBuffer(order, setting);
           const fileName = `Invoice_${order.orderNumber.replace(/[\/\\]/g, '_')}.pdf`;
-          whatsappSent = await sendAutomatedWhatsAppDocument(mobile, pdfBuffer, fileName);
+          const waResult = await sendAutomatedWhatsAppDocumentDetailed(mobile, pdfBuffer, fileName);
+          whatsappSent = waResult.ok;
 
-          if (whatsappSent) {
+          if (waResult.ok) {
             whatsappMsg = `Invoice PDF sent automatically to +${mobile} via WhatsApp!`;
           } else {
-            whatsappMsg = `WhatsApp PDF could not be sent (check Settings connection or customer WhatsApp number).`;
+            whatsappMsg = `WhatsApp PDF failed: ${waResult.error || 'Unknown error'}`;
           }
           console.log(`[WhatsApp Order Delivered PDF]: ${whatsappMsg}`);
         } catch (pdfErr: any) {
@@ -417,12 +422,15 @@ export const sendOrderWhatsAppPDF = async (req: Request, res: Response) => {
     const pdfBuffer = await generateInvoicePDFBuffer(order, setting);
     const fileName = `Invoice_${order.orderNumber.replace(/[\/\\]/g, '_')}.pdf`;
 
-    const sent = await sendAutomatedWhatsAppDocument(mobile, pdfBuffer, fileName);
+    const waResult = await sendAutomatedWhatsAppDocumentDetailed(mobile, pdfBuffer, fileName);
 
-    if (sent) {
+    if (waResult.ok) {
       res.json({ success: true, message: `PDF Invoice sent successfully to +${mobile} over WhatsApp!` });
     } else {
-      res.status(400).json({ success: false, message: 'WhatsApp Gateway is not connected. Scan QR code in Settings.' });
+      res.status(400).json({
+        success: false,
+        message: waResult.error || 'Failed to send PDF Invoice over WhatsApp.',
+      });
     }
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });

@@ -7,6 +7,7 @@ import {
   restoreMasterExcelBackupApi,
   fetchWhatsAppStatus,
   disconnectWhatsAppApi,
+  sendWhatsAppTestMessageApi,
   importOldAppOrdersJsonApi,
 } from '../services/api';
 import { useToast } from '../context/ToastContext';
@@ -35,12 +36,33 @@ export const SettingsPage: React.FC = () => {
   const [isSaved, setIsSaved] = useState(false);
 
   // WhatsApp Automation Gateway State
-  const [waStatus, setWaStatus] = useState<{ connected: boolean; qrCode: string | null; phone: string | null }>({
+  const [waStatus, setWaStatus] = useState<{
+    connected: boolean;
+    connecting?: boolean;
+    qrCode: string | null;
+    phone: string | null;
+    waVersion?: string | null;
+    lastDisconnectCode?: number | null;
+    lastDisconnectReason?: string | null;
+    lastSendError?: string | null;
+    lastSendErrorAt?: string | null;
+    lastSentAt?: string | null;
+  }>({
     connected: false,
+    connecting: false,
     qrCode: null,
     phone: null,
+    waVersion: null,
+    lastDisconnectCode: null,
+    lastDisconnectReason: null,
+    lastSendError: null,
+    lastSendErrorAt: null,
+    lastSentAt: null,
   });
   const [waLoading, setWaLoading] = useState(false);
+  const [waTestMobile, setWaTestMobile] = useState('');
+  const [waTestSending, setWaTestSending] = useState(false);
+  const [waTestResult, setWaTestResult] = useState<{ success: boolean; message: string } | null>(null);
 
   // Backup & Restore state
   const [isExporting, setIsExporting] = useState(false);
@@ -95,8 +117,15 @@ export const SettingsPage: React.FC = () => {
       if (res && res.success) {
         setWaStatus({
           connected: res.connected,
+          connecting: res.connecting,
           qrCode: res.qrCode,
           phone: res.phone,
+          waVersion: res.waVersion,
+          lastDisconnectCode: res.lastDisconnectCode,
+          lastDisconnectReason: res.lastDisconnectReason,
+          lastSendError: res.lastSendError,
+          lastSendErrorAt: res.lastSendErrorAt,
+          lastSentAt: res.lastSentAt,
         });
       }
     };
@@ -119,14 +148,51 @@ export const SettingsPage: React.FC = () => {
       if (res && res.success) {
         setWaStatus({
           connected: res.connected,
+          connecting: res.connecting,
           qrCode: res.qrCode,
           phone: res.phone,
+          waVersion: res.waVersion,
+          lastDisconnectCode: res.lastDisconnectCode,
+          lastDisconnectReason: res.lastDisconnectReason,
+          lastSendError: res.lastSendError,
+          lastSendErrorAt: res.lastSendErrorAt,
+          lastSentAt: res.lastSentAt,
         });
       }
     } catch (err: any) {
       alert('Failed to disconnect WhatsApp');
     } finally {
       setWaLoading(false);
+    }
+  };
+
+  const handleTestWhatsApp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!waTestMobile.trim()) return;
+    setWaTestSending(true);
+    setWaTestResult(null);
+    try {
+      const res = await sendWhatsAppTestMessageApi(waTestMobile.trim());
+      setWaTestResult({ success: Boolean(res?.success), message: res?.message || 'Test completed' });
+      const statusRes = await fetchWhatsAppStatus();
+      if (statusRes && statusRes.success) {
+        setWaStatus({
+          connected: statusRes.connected,
+          connecting: statusRes.connecting,
+          qrCode: statusRes.qrCode,
+          phone: statusRes.phone,
+          waVersion: statusRes.waVersion,
+          lastDisconnectCode: statusRes.lastDisconnectCode,
+          lastDisconnectReason: statusRes.lastDisconnectReason,
+          lastSendError: statusRes.lastSendError,
+          lastSendErrorAt: statusRes.lastSendErrorAt,
+          lastSentAt: statusRes.lastSentAt,
+        });
+      }
+    } catch (err: any) {
+      setWaTestResult({ success: false, message: err.message || 'Failed to send test message' });
+    } finally {
+      setWaTestSending(false);
     }
   };
 
@@ -577,10 +643,30 @@ export const SettingsPage: React.FC = () => {
                     waStatus.connected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
                   }`}
                 />
-                {waStatus.connected ? 'Connected' : 'QR Scan Required'}
+                {waStatus.connected ? 'Connected' : waStatus.connecting ? 'Connecting...' : 'QR Scan Required'}
               </span>
             </div>
           </div>
+
+          {(waStatus.lastSendError || waStatus.lastDisconnectReason) && (
+            <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-xs text-rose-800 dark:text-rose-200 space-y-1">
+              {waStatus.lastSendError && (
+                <p>
+                  <strong>Last Send Error:</strong> {waStatus.lastSendError}
+                  {waStatus.lastSendErrorAt && (
+                    <span className="text-rose-500 ml-1">({new Date(waStatus.lastSendErrorAt).toLocaleString('en-GB')})</span>
+                  )}
+                </p>
+              )}
+              {waStatus.lastDisconnectReason && !waStatus.connected && (
+                <p>
+                  <strong>Last Disconnect:</strong>{' '}
+                  {waStatus.lastDisconnectCode ? `[${waStatus.lastDisconnectCode}] ` : ''}
+                  {waStatus.lastDisconnectReason}
+                </p>
+              )}
+            </div>
+          )}
 
           {waStatus.connected ? (
             <div className="bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/50 rounded-2xl p-6 space-y-4">
@@ -592,6 +678,13 @@ export const SettingsPage: React.FC = () => {
                   <p className="text-xl font-black text-slate-900 dark:text-white flex items-center gap-2">
                     📱 +{waStatus.phone}
                   </p>
+                  {(waStatus.lastSentAt || waStatus.waVersion) && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {waStatus.lastSentAt && `Last sent: ${new Date(waStatus.lastSentAt).toLocaleString('en-GB')}`}
+                      {waStatus.lastSentAt && waStatus.waVersion && ' • '}
+                      {waStatus.waVersion && `WA v${waStatus.waVersion}`}
+                    </p>
+                  )}
                 </div>
                 <button
                   onClick={handleDisconnectWhatsApp}
@@ -601,6 +694,35 @@ export const SettingsPage: React.FC = () => {
                   {waLoading ? 'Disconnecting...' : 'Disconnect / Relink Phone'}
                 </button>
               </div>
+
+              <form onSubmit={handleTestWhatsApp} className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-emerald-100 dark:border-emerald-900 space-y-2.5">
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  Test WhatsApp Delivery
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="tel"
+                    placeholder="Enter 10-digit WhatsApp mobile number"
+                    value={waTestMobile}
+                    onChange={(e) => setWaTestMobile(e.target.value)}
+                    className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none"
+                    required
+                  />
+                  <button
+                    type="submit"
+                    disabled={waTestSending || !waTestMobile.trim()}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs transition-all"
+                  >
+                    {waTestSending ? 'Sending...' : 'Send Test Message'}
+                  </button>
+                </div>
+                {waTestResult && (
+                  <p className={`text-xs font-semibold ${waTestResult.success ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                    {waTestResult.success ? '✅ ' : '❌ '}
+                    {waTestResult.message}
+                  </p>
+                )}
+              </form>
 
               <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-emerald-100 dark:border-emerald-900 text-xs text-slate-600 dark:text-slate-300 space-y-2">
                 <p className="font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">

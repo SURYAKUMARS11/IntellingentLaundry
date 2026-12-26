@@ -104,7 +104,7 @@ export const OrdersPage: React.FC = () => {
         if (res.whatsappSent) {
           showToast(`✅ Order Delivered! WhatsApp PDF Invoice sent to customer.`, 'success');
         } else if (res.whatsappMsg) {
-          showToast(`✅ Order Delivered! (${res.whatsappMsg})`, 'info');
+          showToast(`⚠️ Order Delivered! (${res.whatsappMsg})`, 'info');
         } else {
           showToast(`✅ Order status updated to Delivered!`, 'success');
         }

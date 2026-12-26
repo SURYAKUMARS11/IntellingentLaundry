@@ -3,7 +3,7 @@ import Staff from '../models/Staff';
 import Attendance from '../models/Attendance';
 import IroningWorkLog from '../models/IroningWorkLog';
 import Setting from '../models/Setting';
-import { sendAutomatedWhatsAppDocument } from '../services/whatsappGateway';
+import { sendAutomatedWhatsAppDocumentDetailed } from '../services/whatsappGateway';
 import { generatePayslipPDFBuffer } from '../utils/pdfGenerator';
 
 // -------------------------------------------------------------
@@ -400,9 +400,9 @@ export const sendStaffPayslipWhatsApp = async (req: Request, res: Response) => {
     const fileName = `Payslip_${cleanStaffName}_${cleanPeriod}.pdf`;
 
     // Send ONLY the PDF document attachment over WhatsApp (no message text)
-    const sent = await sendAutomatedWhatsAppDocument(mobile, pdfBuffer, fileName);
+    const waResult = await sendAutomatedWhatsAppDocumentDetailed(mobile, pdfBuffer, fileName);
 
-    if (sent) {
+    if (waResult.ok) {
       return res.json({
         success: true,
         message: `Payslip PDF sent directly to +${mobile} via WhatsApp!`,
@@ -410,8 +410,10 @@ export const sendStaffPayslipWhatsApp = async (req: Request, res: Response) => {
     } else {
       return res.json({
         success: false,
-        gatewayConnected: false,
-        message: 'WhatsApp Gateway socket is offline. Opening WhatsApp Web/App directly with downloaded PDF.',
+        gatewayConnected: !waResult.error?.toLowerCase().includes('not connected'),
+        message: waResult.error
+          ? `WhatsApp send failed: ${waResult.error}`
+          : 'WhatsApp Gateway socket is offline. Opening WhatsApp Web/App directly with downloaded PDF.',
       });
     }
   } catch (error: any) {
