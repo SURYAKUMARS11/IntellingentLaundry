@@ -298,7 +298,7 @@ const formatBaileysError = (
 
 const resolveWhatsAppJid = async (
   mobile: string
-): Promise<{ jid: string | null; error?: string; lookupNote?: string }> => {
+): Promise<{ jid: string | null; lid?: string; error?: string; lookupNote?: string }> => {
   const digits = normalizePhoneDigits(mobile);
   if (!digits) {
     return { jid: null, error: `Invalid mobile number "${mobile}"` };
@@ -321,9 +321,11 @@ const resolveWhatsAppJid = async (
           console.log(`[WhatsApp Gateway] Number +${digits} is not registered on WhatsApp.`);
           return { jid: null, error: `Number +${digits} is not registered on WhatsApp`, lookupNote };
         }
-        if (match?.jid) {
-          return { jid: match.jid, lookupNote };
-        }
+        return {
+          jid: match?.jid || fallbackJid,
+          lid: typeof match?.lid === 'string' && match.lid.endsWith('@lid') ? match.lid : undefined,
+          lookupNote,
+        };
       } else if (Array.isArray(results) && results.length === 0) {
         lookupNote = 'empty';
         console.warn(
@@ -365,54 +367,71 @@ const sendWithGatewayDetailed = async (
     return { ok: false, error };
   }
 
-  const jid = resolved.jid;
-  let lastErrorMessage = 'Unknown WhatsApp send error';
+  const meLid = waSocket?.authState?.creds?.me?.lid || waSocket?.user?.lid;
+  // WhatsApp's newer servers reject PN JIDs (@s.whatsapp.net) with 400 bad-request on the encrypt
+  // IQ when a user has a LID. Prefer LID addressing when both accounts have a LID.
+  const targetCandidates: string[] = [];
+  if (resolved.lid && meLid) {
+    targetCandidates.push(resolved.lid);
+  }
+  if (!targetCandidates.includes(resolved.jid)) {
+    targetCandidates.push(resolved.jid);
+  }
 
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    try {
-      if (!isSocketReady()) {
-        const reconnected = await waitForGatewayConnection(6000);
-        if (!reconnected || !waSocket) {
-          lastErrorMessage = lastDisconnectReason
-            ? `WhatsApp socket closed (${lastDisconnectReason})`
-            : 'WhatsApp socket disconnected during send';
+  const errors: string[] = [];
+  let lastJid = targetCandidates[0];
+
+  for (const jid of targetCandidates) {
+    lastJid = jid;
+    let candidateError = 'Unknown WhatsApp send error';
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        if (!isSocketReady()) {
+          const reconnected = await waitForGatewayConnection(6000);
+          if (!reconnected || !waSocket) {
+            candidateError = lastDisconnectReason
+              ? `WhatsApp socket closed (${lastDisconnectReason})`
+              : 'WhatsApp socket disconnected during send';
+            break;
+          }
+        }
+        const sentMsg = await withTimeout<any>(
+          waSocket.sendMessage(jid, payload),
+          20000,
+          'WhatsApp sendMessage'
+        );
+        lastSentAt = new Date().toISOString();
+        lastSendError = null;
+        lastSendErrorAt = null;
+        console.log(`[WhatsApp Gateway] ${logLabel} sent successfully to ${jid} (attempt ${attempt})`);
+        return { ok: true, jid, messageId: sentMsg?.key?.id };
+      } catch (err: any) {
+        candidateError = formatBaileysError(err, {
+          jid,
+          onWaNote: resolved.lookupNote,
+          meId: waSocket?.authState?.creds?.me?.id || waSocket?.user?.id,
+          meLid: waSocket?.authState?.creds?.me?.lid || waSocket?.user?.lid,
+        });
+        console.error(
+          `[WhatsApp Gateway] ${logLabel} error to ${jid} (attempt ${attempt}):`,
+          candidateError,
+          '\n',
+          err?.stack || ''
+        );
+        const isBadRequest = err?.data === 400 || err?.output?.statusCode === 400 || err?.message === 'bad-request';
+        if (attempt < 2 && !isBadRequest) {
+          await sleep(2000);
+        } else {
           break;
         }
       }
-      const sentMsg = await withTimeout<any>(
-        waSocket.sendMessage(jid, payload),
-        20000,
-        'WhatsApp sendMessage'
-      );
-      lastSentAt = new Date().toISOString();
-      lastSendError = null;
-      lastSendErrorAt = null;
-      console.log(`[WhatsApp Gateway] ${logLabel} sent successfully to ${jid} (attempt ${attempt})`);
-      return { ok: true, jid, messageId: sentMsg?.key?.id };
-    } catch (err: any) {
-      lastErrorMessage = formatBaileysError(err, {
-        jid,
-        onWaNote: resolved.lookupNote,
-        meId: waSocket?.authState?.creds?.me?.id || waSocket?.user?.id,
-        meLid: waSocket?.authState?.creds?.me?.lid || waSocket?.user?.lid,
-      });
-      console.error(
-        `[WhatsApp Gateway] ${logLabel} error to ${jid} (attempt ${attempt}):`,
-        lastErrorMessage,
-        '\n',
-        err?.stack || ''
-      );
-      const isBadRequest = err?.data === 400 || err?.output?.statusCode === 400 || err?.message === 'bad-request';
-      if (attempt < 2 && !isBadRequest) {
-        await sleep(2000);
-      } else {
-        break;
-      }
     }
+    errors.push(candidateError);
   }
 
-  recordSendError(lastErrorMessage);
-  return { ok: false, jid, error: lastErrorMessage };
+  const combinedError = errors.join(' || ');
+  recordSendError(combinedError);
+  return { ok: false, jid: lastJid, error: combinedError };
 };
 
 // Detailed Automated Message Helper
