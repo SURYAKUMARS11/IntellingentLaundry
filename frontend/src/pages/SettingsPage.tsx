@@ -651,7 +651,7 @@ export const SettingsPage: React.FC = () => {
           {(waStatus.lastSendError || waStatus.lastDisconnectReason) && (
             <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-xs text-rose-800 dark:text-rose-200 space-y-1">
               {waStatus.lastSendError && (
-                <p>
+                <p className="break-words">
                   <strong>Last Send Error:</strong> {waStatus.lastSendError}
                   {waStatus.lastSendErrorAt && (
                     <span className="text-rose-500 ml-1">({new Date(waStatus.lastSendErrorAt).toLocaleString('en-GB')})</span>

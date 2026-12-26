@@ -259,15 +259,53 @@ const normalizePhoneDigits = (mobile: string): string | null => {
   return digits.length >= 10 ? digits : null;
 };
 
+const formatBaileysError = (
+  err: any,
+  context: { jid?: string; onWaNote?: string; meId?: string; meLid?: string }
+): string => {
+  const msg = err?.message || String(err);
+  const rawCode = err?.data ?? err?.output?.statusCode;
+  const code =
+    rawCode === undefined || rawCode === null
+      ? ''
+      : typeof rawCode === 'object'
+      ? JSON.stringify(rawCode)
+      : String(rawCode);
+  const stackLines = String(err?.stack || '')
+    .split('\n')
+    .slice(1)
+    .map((l) => l.trim())
+    .filter((l) => l.includes('baileys') || l.includes('whatsappGateway') || l.includes('libsignal'))
+    .slice(0, 5)
+    .map((l) =>
+      l
+        .replace(/^at\s+/, '')
+        .replace(/.*node_modules[\\/]+@whiskeysockets[\\/]+baileys[\\/]+/, 'baileys/')
+        .replace(/.*dist[\\/]+services[\\/]+/, 'gateway/')
+    );
+  const meServer = context.meId ? context.meId.split('@')[1] || 'unknown' : 'missing';
+  const parts = [
+    code ? `${msg} (code=${code})` : msg,
+    context.jid ? `to=${context.jid}` : '',
+    `me=${meServer}`,
+    `lid=${context.meLid ? 'yes' : 'no'}`,
+    context.onWaNote ? `lookup=${context.onWaNote}` : '',
+    waVersion ? `wa=${waVersion}` : '',
+    stackLines.length ? `at=[${stackLines.join(' <- ')}]` : '',
+  ].filter(Boolean);
+  return parts.join(' | ');
+};
+
 const resolveWhatsAppJid = async (
   mobile: string
-): Promise<{ jid: string | null; error?: string }> => {
+): Promise<{ jid: string | null; error?: string; lookupNote?: string }> => {
   const digits = normalizePhoneDigits(mobile);
   if (!digits) {
     return { jid: null, error: `Invalid mobile number "${mobile}"` };
   }
 
   const fallbackJid = `${digits}@s.whatsapp.net`;
+  let lookupNote = 'skipped';
   try {
     if (typeof waSocket?.onWhatsApp === 'function') {
       const results = await withTimeout<any>(
@@ -277,23 +315,29 @@ const resolveWhatsAppJid = async (
       );
       if (Array.isArray(results) && results.length > 0) {
         const match = results[0];
+        const matchServer = typeof match?.jid === 'string' ? match.jid.split('@')[1] || 'none' : 'none';
+        lookupNote = `ok(exists=${String(match?.exists)},srv=${matchServer},hasLid=${Boolean(match?.lid)})`;
         if (match?.exists === false) {
           console.log(`[WhatsApp Gateway] Number +${digits} is not registered on WhatsApp.`);
-          return { jid: null, error: `Number +${digits} is not registered on WhatsApp` };
+          return { jid: null, error: `Number +${digits} is not registered on WhatsApp`, lookupNote };
         }
         if (match?.jid) {
-          return { jid: match.jid };
+          return { jid: match.jid, lookupNote };
         }
       } else if (Array.isArray(results) && results.length === 0) {
+        lookupNote = 'empty';
         console.warn(
           `[WhatsApp Gateway] onWhatsApp returned no match for +${digits}, trying fallback JID ${fallbackJid}`
         );
+      } else {
+        lookupNote = `unexpected(${typeof results})`;
       }
     }
   } catch (err: any) {
+    lookupNote = `err:${err?.message || String(err)}`;
     console.warn(`[WhatsApp Gateway] onWhatsApp lookup failed for +${digits}, using fallback JID:`, err.message);
   }
-  return { jid: fallbackJid };
+  return { jid: fallbackJid, lookupNote };
 };
 
 const sendWithGatewayDetailed = async (
@@ -346,10 +390,23 @@ const sendWithGatewayDetailed = async (
       console.log(`[WhatsApp Gateway] ${logLabel} sent successfully to ${jid} (attempt ${attempt})`);
       return { ok: true, jid, messageId: sentMsg?.key?.id };
     } catch (err: any) {
-      lastErrorMessage = err?.message || String(err);
-      console.error(`[WhatsApp Gateway] ${logLabel} error to ${jid} (attempt ${attempt}):`, lastErrorMessage);
-      if (attempt < 2) {
+      lastErrorMessage = formatBaileysError(err, {
+        jid,
+        onWaNote: resolved.lookupNote,
+        meId: waSocket?.authState?.creds?.me?.id || waSocket?.user?.id,
+        meLid: waSocket?.authState?.creds?.me?.lid || waSocket?.user?.lid,
+      });
+      console.error(
+        `[WhatsApp Gateway] ${logLabel} error to ${jid} (attempt ${attempt}):`,
+        lastErrorMessage,
+        '\n',
+        err?.stack || ''
+      );
+      const isBadRequest = err?.data === 400 || err?.output?.statusCode === 400 || err?.message === 'bad-request';
+      if (attempt < 2 && !isBadRequest) {
         await sleep(2000);
+      } else {
+        break;
       }
     }
   }
